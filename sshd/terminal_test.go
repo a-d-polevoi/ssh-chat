@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"io"
 	"testing"
-
-	"github.com/shazow/ssh-chat/sshd/terminal"
 )
 
 type fakeChannel struct {
@@ -15,7 +13,7 @@ type fakeChannel struct {
 
 func TestInputFilter(t *testing.T) {
 	in := bytes.NewBufferString("a\x03b\nc\r\n\x03\nd\r")
-	term := terminal.NewTerminal(inputFilter{fakeChannel{in, io.Discard}}, "")
+	term := newLineEditor(fakeChannel{in, io.Discard})
 
 	for _, want := range []string{"abc", "d"} {
 		line, err := term.ReadLine()
@@ -28,5 +26,14 @@ func TestInputFilter(t *testing.T) {
 	}
 	if _, err := term.ReadLine(); err != io.EOF {
 		t.Errorf("ReadLine() error = %v, want io.EOF", err)
+	}
+}
+
+func TestPasteLineFeed(t *testing.T) {
+	in := bytes.NewBufferString("a\nb\x1b[200~c\nd\r\ne\x1b[201~\nf\r")
+	term := newLineEditor(fakeChannel{in, io.Discard})
+	term.SetBracketedPasteMode(true)
+	if line, err := term.ReadLine(); err != nil || line != "abc d ef" {
+		t.Fatalf("got %q, %v, want one editable line", line, err)
 	}
 }

@@ -94,3 +94,16 @@ func TestWriteMixedNewlines(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestInteractivePaste(t *testing.T) {
+	const input = "/msg bob \x1b[200~hello\r\nworld\nend\r\x1b[201~\nnext\n"
+	for n := 1; n <= len(input); n++ {
+		c := &MockTerminal{toSend: []byte(input), bytesPerRead: n}
+		term := NewTerminal(c, "")
+		term.SetBracketedPasteMode(true)
+		line, err := term.ReadLine()
+		if err != nil || line != "/msg bob hello world end " {
+			t.Fatalf("read size %d: got %q, %v", n, line, err)
+		}
+	}
+}

@@ -93,10 +93,7 @@ type Terminal struct {
 	term string
 }
 
-// inputFilter drops input bytes that upstream x/term acts on but ssh-chat
-// disables: ^C (ends ReadLine, which would disconnect the user) and a bare LF
-// (submits the line, where the old terminal fork ignored it). Neither byte can
-// occur inside a UTF-8 rune or an escape sequence.
+// inputFilter drops ^C so that x/term does not disconnect the user.
 type inputFilter struct {
 	io.ReadWriter
 }
@@ -106,7 +103,7 @@ func (f inputFilter) Read(p []byte) (int, error) {
 		n, err := f.ReadWriter.Read(p)
 		i := 0
 		for _, b := range p[:n] {
-			if b == 3 || b == '\n' { // ^C, LF
+			if b == 3 { // ^C
 				continue
 			}
 			p[i] = b
@@ -116,6 +113,12 @@ func (f inputFilter) Read(p []byte) (int, error) {
 			return i, err
 		}
 	}
+}
+
+func newLineEditor(rw io.ReadWriter) *terminal.Terminal {
+	editor := terminal.NewTerminal(inputFilter{rw}, "")
+	editor.IgnoreLF = true
+	return editor
 }
 
 // Make new terminal from a session channel
@@ -129,7 +132,7 @@ func NewTerminal(conn *ssh.ServerConn, ch ssh.NewChannel) (*Terminal, error) {
 		return nil, err
 	}
 	term := Terminal{
-		Terminal: *terminal.NewTerminal(inputFilter{channel}, ""),
+		Terminal: *newLineEditor(channel),
 		Conn:     sshConn{conn},
 		Channel:  channel,
 

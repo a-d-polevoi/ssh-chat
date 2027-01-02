@@ -69,6 +69,9 @@ type Terminal struct {
 	// This will be disabled during ReadPassword.
 	AutoCompleteCallback func(line string, pos int, key rune) (newLine string, newPos int, ok bool)
 
+	// ssh-chat: IgnoreLF keeps bare LF from submitting a line outside a paste.
+	IgnoreLF bool
+
 	// Escape contains a pointer to the escape codes for this terminal.
 	// It's always a valid pointer, although the escape codes themselves
 	// may be empty if the terminal doesn't support them.
@@ -89,8 +92,9 @@ type Terminal struct {
 	echo bool
 	// pasteActive is true iff there is a bracketed paste operation in
 	// progress.
-	pasteActive bool
-	afterCR     bool // ssh-chat: CR and LF may arrive in different reads.
+	pasteActive    bool
+	bracketedPaste bool // ssh-chat: request a single editable line for interactive pastes.
+	afterCR        bool // ssh-chat: CR and LF may arrive in different reads.
 
 	// cursorX contains the current X value of the cursor where the left
 	// edge is 0. cursorY contains the row number where the first row of
@@ -518,8 +522,17 @@ func (t *Terminal) historyAdd(entry string) {
 // handleKey processes the given key and, optionally, returns a line of text
 // that the user has entered.
 func (t *Terminal) handleKey(key rune) (line string, ok bool) {
+	// In the interactive chat, keep a multiline paste editable until Enter.
+	if t.pasteActive && t.bracketedPaste && (key == keyEnter || key == keyLF) {
+		key = ' '
+	}
+	if key == keyLF && t.IgnoreLF {
+		return
+	}
 	if t.pasteActive && key != keyEnter && key != keyLF {
-		t.addKeyToLine(key)
+		if len(t.line) < maxLineLength { // ssh-chat: limit pasted input too.
+			t.addKeyToLine(key)
+		}
 		return
 	}
 
@@ -1010,9 +1023,11 @@ var ErrPasteIndicator = pasteIndicatorError{}
 // SetBracketedPasteMode requests that the terminal bracket paste operations
 // with markers. Not all terminals support this but, if it is supported, then
 // enabling this mode will stop any autocomplete callback from running due to
-// pastes. Additionally, any lines that are completely pasted will be returned
-// from ReadLine with the error set to ErrPasteIndicator.
+// pastes. In ssh-chat, pasted newlines become spaces until the user presses Enter.
 func (t *Terminal) SetBracketedPasteMode(on bool) {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	t.bracketedPaste = on
 	if on {
 		io.WriteString(t.c, "\x1b[?2004h")
 	} else {
