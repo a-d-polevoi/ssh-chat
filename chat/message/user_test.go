@@ -92,4 +92,10 @@ func TestRenderTimestamp(t *testing.T) {
 	if !reflect.DeepEqual(actual, expected) {
 		t.Errorf("Wrong screen output:\n Got: `%q`;\nWant: `%q`", actual, expected)
 	}
+
+	cfg.Theme = nil
+	u.SetConfig(cfg)
+	if got := u.render(m); got != "AA:BB  [foo] hello"+Newline {
+		t.Errorf("plain timestamp: %q", got)
+	}
 }

@@ -294,7 +294,11 @@ func (u *User) render(m Message) string {
 		} else {
 			ts = ts.UTC()
 		}
-		return cfg.Theme.Timestamp(ts.Format(*cfg.Timeformat)) + "  " + out + Newline
+		stamp := ts.Format(*cfg.Timeformat)
+		if cfg.Theme != nil {
+			stamp = cfg.Theme.Timestamp(stamp)
+		}
+		return stamp + "  " + out + Newline
 	}
 	return out + Newline
 }
