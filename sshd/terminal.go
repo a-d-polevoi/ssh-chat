@@ -141,11 +141,14 @@ func NewTerminal(conn *ssh.ServerConn, ch ssh.NewChannel) (*Terminal, error) {
 
 	go func() {
 		// Keep-Alive Ticker
-		ticker := time.Tick(keepaliveInterval)
+		ticker := time.NewTicker(keepaliveInterval)
+		defer ticker.Stop()
 		for {
 			select {
-			case <-ticker:
+			case <-ticker.C:
+				timeout := time.AfterFunc(keepaliveInterval, func() { term.Conn.Close() })
 				_, err := channel.SendRequest(keepaliveRequest, true, nil)
+				timeout.Stop()
 				if err != nil {
 					// Connection is gone
 					logger.Printf("[%s] Keepalive failed, closing terminal: %s", term.Conn.RemoteAddr(), err)
