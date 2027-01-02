@@ -317,8 +317,7 @@ func (h *Host) AutoCompleteFunction(u *message.User) func(line string, pos int, 
 				replyTo := u.ReplyTo()
 				if replyTo != nil {
 					name := replyTo.ID()
-					_, found := h.GetUser(name)
-					if found {
+					if current, _ := h.GetUser(name); current == replyTo {
 						completed = "/msg " + name
 					} else {
 						u.SetReplyTo(nil)
@@ -417,8 +416,8 @@ func (h *Host) InitCommands(c *chat.Commands) {
 				return errors.New("no message to reply to")
 			}
 
-			_, found := h.GetUser(target.ID())
-			if !found {
+			if current, _ := h.GetUser(target.ID()); current != target {
+				msg.From().SetReplyTo(nil)
 				return errors.New("user not found")
 			}
 

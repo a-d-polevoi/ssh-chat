@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shazow/ssh-chat/chat"
 	"github.com/shazow/ssh-chat/chat/message"
 	"github.com/shazow/ssh-chat/sshd"
 	"golang.org/x/crypto/ssh"
@@ -525,4 +526,37 @@ func connectUserWithConfig(t *testing.T, name string, envConfig map[string]strin
 	}
 	t.Fatalf("user %s not found in the host", name)
 	return nil
+}
+
+func commandHost(t *testing.T) (*Host, *chat.Member, *chat.Member) {
+	t.Helper()
+	h := &Host{Room: chat.NewRoom(), commands: chat.Commands{}, auth: NewAuth()}
+	chat.InitCommands(&h.commands)
+	h.InitCommands(&h.commands)
+	t.Cleanup(h.Close)
+
+	join := func(name string) *chat.Member {
+		m, err := h.Join(message.NewUser(&Identity{id: name}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	return h, join("alice"), join("bob")
+}
+
+func TestReplyAfterNameReuse(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	if err := h.Leave(bob.User); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Join(message.NewUser(&Identity{id: "bob"})); err != nil {
+		t.Fatal(err)
+	}
+
+	alice.SetReplyTo(bob.User)
+	line, _, _ := h.AutoCompleteFunction(alice.User)("/reply", 6, '\t')
+	if strings.Contains(line, "bob") || alice.ReplyTo() != nil {
+		t.Errorf("stale reply completion: %q", line)
+	}
 }
