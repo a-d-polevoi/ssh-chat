@@ -110,41 +110,44 @@ func getHost(t *testing.T, auth *Auth) (*sshd.SSHListener, *Host) {
 func TestHostNameCollision(t *testing.T) {
 	s, host := getHost(t, nil)
 	defer s.Close()
-
-	newUsers := make(chan *message.User)
-	host.OnUserJoined = func(u *message.User) {
-		newUsers <- u
-	}
 	go host.Serve()
 
-	g := errgroup.Group{}
-
-	// First client
-	g.Go(func() error {
-		return sshd.ConnectShell(s.Addr().String(), "foo", func(r io.Reader, w io.WriteCloser) error {
-			// second client
-			name := (<-newUsers).Name()
-			if name != "Guest1" {
-				t.Errorf("Second client did not get Guest1 name: %q", name)
-			}
-			return nil
-		})
-	})
-
-	// Second client
-	g.Go(func() error {
-		// first client
-		name := (<-newUsers).Name()
-		if name != "foo" {
-			t.Errorf("First client did not get foo name: %q", name)
+	checkJoin := func(r *bufio.Reader, name string, count int) {
+		t.Helper()
+		line, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
 		}
-		return sshd.ConnectShell(s.Addr().String(), "foo", func(r io.Reader, w io.WriteCloser) error {
+		got := stripPrompt(strings.TrimRight(line, "\r\n"))
+		if want := fmt.Sprintf(" * %s joined. (Connected: %d)", name, count); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+	checkPrompt := func(r *bufio.Reader, name string) {
+		t.Helper()
+		want := "[" + name + "] "
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(r, got); err != nil || string(got) != want {
+			t.Fatalf("got prompt %q (%v), want %q", got, err, want)
+		}
+	}
+
+	addr := s.Addr().String()
+	err := sshd.ConnectShell(addr, "foo", func(r io.Reader, w io.WriteCloser) error {
+		first := bufio.NewReader(r)
+		checkJoin(first, "foo", 1)
+		checkPrompt(first, "foo")
+		return sshd.ConnectShell(addr, "foo", func(r io.Reader, w io.WriteCloser) error {
+			second := bufio.NewReader(r)
+			checkJoin(first, "Guest1", 2)
+			checkJoin(second, "foo", 1)
+			checkJoin(second, "Guest1", 2)
+			checkPrompt(second, "Guest1")
 			return nil
 		})
 	})
-
-	if err := g.Wait(); err != nil {
-		t.Error(err)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
