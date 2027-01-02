@@ -53,7 +53,7 @@ func newAuthAddr(addr net.Addr) string {
 }
 
 // Auth stores lookups for bans, allowlists, and ops. It implements the sshd.Auth interface.
-// If the contained passphrase is not empty, it complements a allowlist.
+// If the contained passphrase is not empty, it complements an allowlist.
 type Auth struct {
 	passphraseHash []byte
 	bannedAddr     *set.Set
@@ -202,7 +202,7 @@ func (a *Auth) IsOp(key ssh.PublicKey) bool {
 	return a.ops.In(authkey)
 }
 
-// LoadOps sets the public keys form loader to operators and saves the loader for later use
+// LoadOps loads operator keys and saves the loader for later use.
 func (a *Auth) LoadOps(loader KeyLoader) error {
 	a.settingsMu.Lock()
 	a.opLoader = loader
@@ -217,7 +217,7 @@ func (a *Auth) ReloadOps() error {
 	return addFromLoader(a.opLoader, a.Op)
 }
 
-// Allowlist will set a public key as a allowlisted user.
+// Allowlist permits a public key for the given duration.
 func (a *Auth) Allowlist(key ssh.PublicKey, d time.Duration) {
 	if key == nil {
 		return

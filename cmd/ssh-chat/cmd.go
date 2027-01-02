@@ -37,10 +37,10 @@ type Options struct {
 	Verbose    []bool   `short:"v" long:"verbose" description:"Show verbose logging."`
 	Version    bool     `long:"version" description:"Print version and exit."`
 	Allowlist  string   `long:"allowlist" description:"Optional file of public keys who are allowed to connect."`
-	Whitelist  string   `long:"whitelist" dexcription:"Old name for allowlist option"`
+	Whitelist  string   `long:"whitelist" description:"Alias for --allowlist."`
 	Passphrase string   `long:"unsafe-passphrase" description:"Require an interactive passphrase to connect. Allowlist feature is more secure."`
 
-	RequirePubkey bool `long:"require-pubkey" description:"Refuse connections that do not present a public key, so every user has a key fingerprint. Any key is accepted. Has no effect with --unsafe-passphrase."`
+	RequirePubkey bool `long:"require-pubkey" description:"Require a public key in addition to any allowlist checks. Has no effect with --unsafe-passphrase."`
 }
 
 const extraHelp = `There are hidden options and easter eggs in ssh-chat. The source code is a good
