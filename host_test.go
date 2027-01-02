@@ -335,15 +335,16 @@ func TestHostAllowlistCommand(t *testing.T) {
 func TestHostKick(t *testing.T) {
 	s, host := getHost(t, NewAuth())
 	defer s.Close()
+	addr := s.Addr().String()
 	go host.Serve()
 
 	g := errgroup.Group{}
+	renamed := make(chan struct{})
 	connected := make(chan struct{})
-	kicked := make(chan struct{})
 
 	g.Go(func() error {
 		// First client
-		return sshd.ConnectShell(s.Addr().String(), "foo", func(r io.Reader, w io.WriteCloser) error {
+		return sshd.ConnectShell(addr, "foo", func(r io.Reader, w io.WriteCloser) error {
 			scanner := bufio.NewScanner(r)
 
 			// Consume the initial buffer
@@ -361,9 +362,9 @@ func TestHostKick(t *testing.T) {
 			scanner.Scan() // Prompt
 			scanner.Scan() // Nick change response
 
-			// Block until second client is here
-			connected <- struct{}{}
-			scanner.Scan() // Connected message
+			close(renamed)
+			scanner.Scan() // Second client joined
+			<-connected
 
 			w.Write([]byte("/kick bar\r\n"))
 			scanner.Scan() // Prompt
@@ -373,31 +374,22 @@ func TestHostKick(t *testing.T) {
 				t.Errorf("Failed to detect kick:\n Got: %q;\nWant: %q", actual, expected)
 			}
 
-			kicked <- struct{}{}
 			return nil
 		})
 	})
 
 	g.Go(func() error {
-		// Second client
-		return sshd.ConnectShell(s.Addr().String(), "bar", func(r io.Reader, w io.WriteCloser) error {
-			scanner := bufio.NewScanner(r)
-			<-connected
-			scanner.Scan()
-
-			<-kicked
-
-			if _, err := w.Write([]byte("am I still here?\r\n")); err != io.EOF {
-				return errors.New("expected to be kicked")
-			}
-
-			scanner.Scan()
-			if err := scanner.Err(); err == io.EOF {
-				// All good, we got kicked.
-				return nil
-			} else {
+		<-renamed
+		return sshd.ConnectShell(addr, "bar", func(r io.Reader, w io.WriteCloser) error {
+			close(connected)
+			// The announcement can arrive before the channel has closed.
+			if _, err := io.Copy(io.Discard, r); err != nil {
 				return err
 			}
+			if _, err := w.Write([]byte("am I still here?\r\n")); err != io.EOF {
+				return fmt.Errorf("write after kick: got %v, want EOF", err)
+			}
+			return nil
 		})
 	})
 
