@@ -5,3 +5,8 @@ services:
     ports:
         - 2022:2022
     restart: always
+    volumes:
+      - hostkeys:/root/.ssh
+
+volumes:
+  hostkeys:

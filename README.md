@@ -49,6 +49,12 @@ Additionally, `make debug` runs the server with an http `pprof` server. This all
 [http://localhost:6060/debug/pprof/]() and view profiling data. See
 [net/http/pprof](http://golang.org/pkg/net/http/pprof/) for more information about `pprof`.
 
+## Docker Compose
+
+Compose keeps the server key in the `hostkeys` volume. An empty volume gets a
+new key on first start. When upgrading, copy the existing server key from
+`/root/.ssh/id_rsa` in the old container into the volume as `id_rsa` (mode 0600)
+before starting the new container. Verify the fingerprint before switching over.
 
 ## Quick Start
 

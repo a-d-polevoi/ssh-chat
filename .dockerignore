@@ -1,0 +1,6 @@
+.git
+build
+ssh-chat
+host_key
+host_key.pub
+*.log
