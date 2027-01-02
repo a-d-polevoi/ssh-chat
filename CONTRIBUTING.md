@@ -4,7 +4,7 @@ This is a brief guide on how you can contribute to `ssh-chat`
 
 ## Getting Started
 
-Contributions come in the form of bug reports, feature requests, documentation and wiki edits, and pull requests. If you have an issue with a certain feature or encountered a bug, you will refer to the Issues section.
+Contributions come in the form of bug reports, feature requests, documentation and wiki edits, and pull requests. If you have an issue with a certain feature or encountered a bug, you will refer to the [Habrachat issue tracker](https://github.com/habrachat/ssh-chat/issues).
 
 ### Submitting an Issue
 
@@ -30,15 +30,12 @@ When submitting code, you should, in your commit message, refer to which issue y
 Once submitted, the code must meet the following conditions in order to be accepted:
 * Code must be formatted using `gofmt`
 * Code must pass code review
-* Code must pass the Travis CI testing stage
+* Code must pass the GitHub Actions checks
 
 If the code meets these conditions, then it will be merged into the `master` branch.
 
 
 ### Discussion Channels
 
-Development discussion of `ssh-chat` can be found on Shazow’s public `ssh-chat` server. Connect using any `ssh` client with the following:
-
-```bash
-$ ssh username@chat.shazow.net
-```
+Join Habrachat with `ssh nickname@habra.chat` or use
+[Habrachat on Telegram](https://t.me/habrachat_ru).

@@ -1,6 +1,6 @@
 # Code of Conduct
 
-This code of conduct applies to both: The `ssh.chat` code participants and the `ssh-chat` code contributors.
+This code of conduct applies to Habrachat participants and contributors to this fork.
 
 ## Our Pledge
 
@@ -57,7 +57,7 @@ further defined and clarified by project maintainers.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported by contacting the project team at andrey.petrov@shazow.net. All
+reported privately to the Habrachat maintainers. All
 complaints will be reviewed and investigated and will result in a response that
 is deemed necessary and appropriate to the circumstances. The project team is
 obligated to maintain confidentiality with regard to the reporter of an incident.
