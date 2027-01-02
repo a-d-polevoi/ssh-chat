@@ -43,13 +43,10 @@ type Options struct {
 	RequirePubkey bool `long:"require-pubkey" description:"Require a public key in addition to any allowlist checks. Has no effect with --unsafe-passphrase."`
 }
 
-const extraHelp = `There are hidden options and easter eggs in ssh-chat. The source code is a good
-place to start looking. Some useful links:
-
-* Project Repository:
-  https://github.com/shazow/ssh-chat
-* Project Wiki FAQ:
-  https://github.com/shazow/ssh-chat/wiki/FAQ
+const extraHelp = `Habrachat
+  Join with ssh nickname@habra.chat
+  https://github.com/habrachat/ssh-chat
+  https://github.com/habrachat/ssh-chat/issues
 `
 
 var logLevels = []log.Level{
