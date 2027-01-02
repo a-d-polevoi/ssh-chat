@@ -56,6 +56,17 @@ func (s *Set) Clear() int {
 	return n
 }
 
+// ReplaceAll publishes the new contents in one step.
+func (s *Set) ReplaceAll(items []Item) {
+	next := make(map[string]Item, len(items))
+	for _, item := range items {
+		next[s.normalize(item.Key())] = item
+	}
+	s.Lock()
+	s.lookup = next
+	s.Unlock()
+}
+
 // Len returns the size of the set right now.
 func (s *Set) Len() int {
 	s.RLock()

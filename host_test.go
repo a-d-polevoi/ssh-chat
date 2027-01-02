@@ -194,6 +194,9 @@ func TestHostAllowlist(t *testing.T) {
 	if err == nil {
 		t.Error("Failed to block unallowlisted connection.")
 	}
+	if err := sshd.ConnectShellWithKey(target, "foo", clientPrivateKey, func(r io.Reader, w io.WriteCloser) error { return nil }); err != nil {
+		t.Errorf("allowlisted client rejected after reload: %v", err)
+	}
 }
 
 func TestHostAllowlistCommand(t *testing.T) {

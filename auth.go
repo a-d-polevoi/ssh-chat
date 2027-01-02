@@ -213,8 +213,16 @@ func (a *Auth) LoadOps(loader KeyLoader) error {
 // ReloadOps sets the public keys from a loader saved in the last call to operators
 func (a *Auth) ReloadOps() error {
 	a.settingsMu.RLock()
-	defer a.settingsMu.RUnlock()
-	return addFromLoader(a.opLoader, a.Op)
+	loader := a.opLoader
+	a.settingsMu.RUnlock()
+	keys, err := loader.load()
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		a.Op(key, 0)
+	}
+	return nil
 }
 
 // Allowlist permits a public key for the given duration.
@@ -244,22 +252,38 @@ func (a *Auth) LoadAllowlist(loader KeyLoader) error {
 	return a.ReloadAllowlist()
 }
 
-//  LoadAllowlist adds the public keys from a loader saved in a previous call to the allowlist
+// ReloadAllowlist adds entries from the last loader without removing existing keys.
 func (a *Auth) ReloadAllowlist() error {
-	a.settingsMu.RLock()
-	defer a.settingsMu.RUnlock()
-	return addFromLoader(a.allowlistLoader, a.Allowlist)
+	return a.reloadAllowlist(false)
 }
 
-func addFromLoader(loader KeyLoader, adder func(ssh.PublicKey, time.Duration)) error {
-	if loader == nil {
+func (a *Auth) reloadAllowlist(flush bool) error {
+	a.settingsMu.RLock()
+	loader := a.allowlistLoader
+	a.settingsMu.RUnlock()
+	keys, err := loader.load()
+	if err != nil {
+		return err
+	}
+	if flush {
+		items := make([]set.Item, 0, len(keys))
+		for _, key := range keys {
+			items = append(items, newAuthItem(key))
+		}
+		a.allowlist.ReplaceAll(items)
 		return nil
 	}
-	keys, err := loader()
 	for _, key := range keys {
-		adder(key, 0)
+		a.Allowlist(key, 0)
 	}
-	return err
+	return nil
+}
+
+func (loader KeyLoader) load() ([]ssh.PublicKey, error) {
+	if loader == nil {
+		return nil, nil
+	}
+	return loader()
 }
 
 // Ban will set a public key as banned.

@@ -821,10 +821,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 		if !(len(args) > 0 && (args[0] == "keep" || args[0] == "flush")) {
 			return errors.New("must specify whether to keep or flush current entries")
 		}
-		if args[0] == "flush" {
-			h.auth.allowlist.Clear()
-		}
-		return h.auth.ReloadAllowlist()
+		return h.auth.reloadAllowlist(args[0] == "flush")
 	}
 
 	allowlistReverify := func(room *chat.Room) []string {

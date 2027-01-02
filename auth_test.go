@@ -3,6 +3,7 @@ package sshchat
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"io"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -93,4 +94,44 @@ func TestAuthPassphrases(t *testing.T) {
 	if auth.AcceptPassphrase() {
 		t.Error("Didn't clear passphrase.")
 	}
+}
+
+func TestAllowlistReload(t *testing.T) {
+	key, err := NewRandomPublicKey(2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := NewAuth()
+	auth.SetAllowlistMode(true)
+	auth.Allowlist(key, 0)
+	auth.allowlistLoader = func() ([]ssh.PublicKey, error) { return nil, io.ErrUnexpectedEOF }
+	if err := auth.reloadAllowlist(true); err != io.ErrUnexpectedEOF {
+		t.Fatalf("unexpected reload error: %v", err)
+	}
+	if err := auth.CheckPublicKey(key); err != nil {
+		t.Fatal("failed reload removed a valid key")
+	}
+
+	auth.allowlistLoader = func() ([]ssh.PublicKey, error) {
+		return []ssh.PublicKey{checkedKey{key, auth, t}}, nil
+	}
+	if err := auth.reloadAllowlist(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.CheckPublicKey(key); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type checkedKey struct {
+	ssh.PublicKey
+	auth *Auth
+	t    *testing.T
+}
+
+func (key checkedKey) Marshal() []byte {
+	if err := key.auth.CheckPublicKey(key.PublicKey); err != nil {
+		key.t.Fatal("old allowlist was cleared before the new one was ready")
+	}
+	return key.PublicKey.Marshal()
 }
