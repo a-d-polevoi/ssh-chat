@@ -167,7 +167,8 @@ func NewTerminal(conn *ssh.ServerConn, ch ssh.NewChannel) (*Terminal, error) {
 		return &term, nil
 	case <-term.done:
 		return nil, errors.New("terminal aborted")
-	case <-time.NewTimer(time.Minute).C:
+	case <-time.After(time.Minute):
+		term.Close()
 		return nil, errors.New("timed out starting terminal")
 	}
 }
@@ -249,6 +250,9 @@ func (t *Terminal) listen(requests <-chan *ssh.Request, ready chan<- struct{}) {
 		if req.WantReply {
 			req.Reply(ok, nil)
 		}
+	}
+	if !hasShell {
+		t.Close()
 	}
 }
 
