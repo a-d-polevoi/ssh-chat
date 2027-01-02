@@ -547,6 +547,14 @@ func commandHost(t *testing.T) (*Host, *chat.Member, *chat.Member) {
 	return h, join("alice"), join("bob")
 }
 
+func runCommand(h *Host, from *chat.Member, line string) error {
+	cmd, ok := message.NewPublicMsg(line, from.User, from.User).ParseCommand()
+	if !ok {
+		return fmt.Errorf("not a command: %q", line)
+	}
+	return h.commands.Run(h.Room, *cmd)
+}
+
 func TestReplyAfterNameReuse(t *testing.T) {
 	h, alice, bob := commandHost(t)
 	if err := h.Leave(bob.User); err != nil {
@@ -556,6 +564,10 @@ func TestReplyAfterNameReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	alice.SetReplyTo(bob.User)
+	if err := runCommand(h, alice, "/reply hello"); err == nil || alice.ReplyTo() != nil {
+		t.Error("reply accepted a disconnected user")
+	}
 	alice.SetReplyTo(bob.User)
 	line, _, _ := h.AutoCompleteFunction(alice.User)("/reply", 6, '\t')
 	if strings.Contains(line, "bob") || alice.ReplyTo() != nil {
@@ -580,5 +592,15 @@ func TestNameAndCommandCompletion(t *testing.T) {
 	}
 	if got, _, ok := complete("bo", 2, '\t'); !ok || got != "bob: " {
 		t.Errorf("unexpected nickname completion: %q", got)
+	}
+}
+
+func TestInvalidModerationDuration(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	alice.SetOp(true)
+	for _, cmd := range []string{"/op bob typo", "/ban bob typo", "/op bob -5m", "/ban bob -5m", "/ban client=foo -5m"} {
+		if err := runCommand(h, alice, cmd); err == nil || bob.IsOp() {
+			t.Fatalf("%q should fail without changing permissions", cmd)
+		}
 	}
 }
