@@ -322,8 +322,9 @@ func TestRoomDoesntBroadcastAnnounceMessagesWhenQuiet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Drain the initial Join message
-	<-ch.broadcast
+	if u.HasMessages() {
+		t.Fatal("quiet user received a join announcement")
+	}
 
 	go func() {
 		/*
@@ -361,8 +362,9 @@ func TestRoomQuietToggleBroadcasts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Drain the initial Join message
-	<-ch.broadcast
+	if u.HasMessages() {
+		t.Fatal("quiet user received a join announcement")
+	}
 
 	u.SetConfig(message.UserConfig{
 		Quiet: false,
@@ -508,5 +510,51 @@ func testRoomNamesPrefix(t *testing.T) {
 
 	if got, want := r.NamesPrefix("bar"), []string{}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got: %q; want: %q", got, want)
+	}
+}
+
+func TestJoinDuringBroadcast(t *testing.T) {
+	r := NewRoom()
+	defer r.Close()
+	u := message.NewUser(message.SimpleID("alice"))
+	done := make(chan struct{})
+	go func() {
+		r.HandleMsg(message.NewAnnounceMsg("hello"))
+		close(done)
+	}()
+	if _, err := r.Join(u); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	count := 0
+	for u.HasMessages() {
+		if u.ConsumeOne().String() == " * hello" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("received message %d times during join", count)
+	}
+}
+
+func TestJoinHistoryBeforeLiveMessages(t *testing.T) {
+	r := NewRoom()
+	defer r.Close()
+	for i := 0; i < historyLen; i++ {
+		r.HandleMsg(message.NewAnnounceMsg(fmt.Sprint(i)))
+	}
+	u := message.NewUser(message.SimpleID("alice"))
+	if _, err := r.Join(u); err != nil {
+		t.Fatal(err)
+	}
+	r.HandleMsg(message.NewAnnounceMsg("live"))
+	for i := 0; i < historyLen; i++ {
+		if got := u.ConsumeOne().String(); got != fmt.Sprintf(" * %d", i) {
+			t.Fatalf("history entry %d: %q", i, got)
+		}
+	}
+	u.ConsumeOne() // Joined
+	if got := u.ConsumeOne().String(); got != " * live" {
+		t.Fatalf("expected live message, got %q", got)
 	}
 }

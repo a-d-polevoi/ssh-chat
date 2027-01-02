@@ -52,6 +52,7 @@ type Room struct {
 	history   *message.History
 	broadcast chan message.Message
 	commands  Commands
+	mu        sync.Mutex
 	closed    bool
 	closeOnce sync.Once
 
@@ -79,7 +80,9 @@ func (r *Room) SetCommands(commands Commands) {
 // Close the room and all the users it contains.
 func (r *Room) Close() {
 	r.closeOnce.Do(func() {
+		r.mu.Lock()
 		r.closed = true
+		r.mu.Unlock()
 		r.Members.Each(func(_ string, item set.Item) error {
 			item.Value().(*Member).Close()
 			return nil
@@ -129,23 +132,26 @@ func (r *Room) HandleMsg(m message.Message) {
 
 		user.Send(m)
 	default:
-		r.history.Add(m)
-		r.Members.Each(func(_ string, item set.Item) (err error) {
-			user := item.Value().(*Member).User
-
-			if user.Ignored.In(fromID) {
-				return // Skip ignored
-			}
-
-			if _, ok := m.(*message.AnnounceMsg); ok {
-				if user.Config().Quiet {
-					return // Skip announcements
-				}
-			}
-			user.Send(m)
-			return
-		})
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.broadcastLocked(m, fromID)
 	}
+}
+
+// Hold r.mu across the history update and delivery to the same set of members.
+func (r *Room) broadcastLocked(m message.Message, fromID string) {
+	r.history.Add(m)
+	r.Members.Each(func(_ string, item set.Item) error {
+		user := item.Value().(*Member).User
+		if user.Ignored.In(fromID) {
+			return nil
+		}
+		if _, ok := m.(*message.AnnounceMsg); ok && user.Config().Quiet {
+			return nil
+		}
+		user.Send(m)
+		return nil
+	})
 }
 
 // Serve will consume the broadcast room and handle the messages, should be
@@ -170,30 +176,38 @@ func (r *Room) History(u *message.User) {
 
 // Join the room as a user, will announce.
 func (r *Room) Join(u *message.User) (*Member, error) {
-	// TODO: Check if closed
 	if u.ID() == "" {
 		return nil, ErrInvalidName
 	}
 	member := &Member{User: u}
-	err := r.Members.Add(set.Itemize(u.ID(), member))
-	if err != nil {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil, ErrRoomClosed
+	}
+	if err := r.Members.Add(set.Itemize(u.ID(), member)); err != nil {
 		return nil, err
 	}
-	// TODO: Remove user ID from sets, probably referring to a prior user.
+	// Queue the entire history before the first live broadcast can see this user.
 	r.History(u)
+
 	s := fmt.Sprintf("%s joined. (Connected: %d)", u.Name(), r.Members.Len())
-	r.Send(message.NewAnnounceMsg(s))
+	r.broadcastLocked(message.NewAnnounceMsg(s), "")
 	return member, nil
 }
 
 // Leave the room as a user, will announce. Mostly used during setup.
 func (r *Room) Leave(u *message.User) error {
-	err := r.Members.Remove(u.ID())
-	if err != nil {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.Member(u); !ok {
+		return set.ErrMissing
+	}
+	if err := r.Members.Remove(u.ID()); err != nil {
 		return err
 	}
 	s := fmt.Sprintf("%s left. (After %s)", u.Name(), humantime.Since(u.Joined()))
-	r.Send(message.NewAnnounceMsg(s))
+	r.broadcastLocked(message.NewAnnounceMsg(s), "")
 	return nil
 }
 

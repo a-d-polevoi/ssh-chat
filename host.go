@@ -494,7 +494,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 			}
 
 			body := fmt.Sprintf("%s was kicked by %s.", target.Name(), msg.From().Name())
-			room.Send(message.NewAnnounceMsg(body))
+			room.HandleMsg(message.NewAnnounceMsg(body))
 			target.Close()
 			return nil
 		},
@@ -536,7 +536,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 			h.auth.BanAddr(id.RemoteAddr(), until)
 
 			body := fmt.Sprintf("%s was banned by %s.", target.Name(), msg.From().Name())
-			room.Send(message.NewAnnounceMsg(body))
+			room.HandleMsg(message.NewAnnounceMsg(body))
 			target.Close()
 
 			logger.Debugf("Banned: \n-> %s", id.Whois(room))
