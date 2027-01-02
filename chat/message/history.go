@@ -49,6 +49,10 @@ func Snapshot(entry Message) Message {
 	case PublicMsg:
 		m.from = historySender(m.from)
 		return m
+	case *PrivateMsg:
+		saved := *m
+		saved.from = historySender(m.from)
+		return &saved
 	case *EmoteMsg:
 		saved := *m
 		saved.from = historySender(m.from)

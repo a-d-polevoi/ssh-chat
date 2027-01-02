@@ -313,6 +313,8 @@ func (u *User) writeMsg(m Message) error {
 	if err != nil {
 		logger.Printf("Write failed to %s, closing: %s", u.ID(), err)
 		u.Close()
+	} else if pm, ok := m.(*PrivateMsg); ok {
+		u.SetReplyTo(pm.OriginalFrom())
 	}
 	return err
 }

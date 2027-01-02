@@ -118,3 +118,19 @@ func TestRenderTimestamp(t *testing.T) {
 		t.Errorf("plain timestamp: %q", got)
 	}
 }
+
+func TestPrivateReplyTarget(t *testing.T) {
+	alice := NewUser(SimpleID("alice"))
+	bob := NewUserScreen(SimpleID("bob"), &MockScreen{})
+	m := NewPrivateMsg("hello", alice, bob)
+	bob.render(&m)
+	if bob.ReplyTo() != nil {
+		t.Fatal("rendering alone changed the reply target")
+	}
+	if err := bob.HandleMsg(Snapshot(&m)); err != nil {
+		t.Fatal(err)
+	}
+	if bob.ReplyTo() != alice {
+		t.Error("delivered PM did not set the reply target")
+	}
+}

@@ -369,7 +369,6 @@ func (h *Host) InitCommands(c *chat.Commands) {
 		}
 		sysMsg := message.NewSystemMsg(txt, from)
 		room.Send(sysMsg)
-		target.SetReplyTo(from)
 		return nil
 	}
 

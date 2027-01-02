@@ -710,3 +710,25 @@ func TestHistoryAfterRename(t *testing.T) {
 	}
 	check(late)
 }
+
+func TestIgnoredMessageDoesNotChangeReply(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	if err := runCommand(h, bob, "/ignore ALICE"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(h, alice, "/msg bob hello"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Rename(alice, "alex"); err != nil {
+		t.Fatal(err)
+	}
+	for bob.HasMessages() {
+		m := bob.ConsumeOne()
+		if _, ok := m.(*message.PrivateMsg); ok {
+			t.Fatal("ignored message reached the recipient")
+		}
+	}
+	if bob.ReplyTo() != nil {
+		t.Error("ignored message set the reply target")
+	}
+}
