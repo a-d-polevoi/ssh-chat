@@ -233,7 +233,7 @@ func (h *Host) Connect(term *sshd.Terminal) {
 
 		if cmd, ok := m.(*message.CommandMsg); ok {
 			if !apiMode {
-				user.HandleMsg(cmd)
+				user.Send(message.Snapshot(cmd))
 			}
 			if cmd.Command() == "/exit" || cmd.Command() == "/quit" {
 				break
