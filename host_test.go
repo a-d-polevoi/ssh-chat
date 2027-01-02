@@ -196,31 +196,42 @@ func TestHostAllowlist(t *testing.T) {
 func TestHostAllowlistCommand(t *testing.T) {
 	s, host := getHost(t, NewAuth())
 	defer s.Close()
+	joined := make(chan struct{}, 2)
+	host.OnUserJoined = func(*message.User) {
+		joined <- struct{}{}
+	}
 	go host.Serve()
 
-	users := make(chan *message.User)
-	host.OnUserJoined = func(u *message.User) {
-		users <- u
-	}
-
-	kickSignal := make(chan struct{})
+	clientReady := make(chan struct{})
+	disconnected := make(chan error, 1)
 	clientKey, err := sshd.NewRandomSigner(1024)
 	if err != nil {
 		t.Fatal(err)
 	}
 	clientKeyFP := sshd.Fingerprint(clientKey.PublicKey())
-	go sshd.ConnectShellWithKey(s.Addr().String(), "bar", clientKey, func(r io.Reader, w io.WriteCloser) error {
-		<-kickSignal
-		n, err := w.Write([]byte("alive and well"))
-		if n != 0 || err == nil {
-			t.Error("could write after being kicked")
-		}
-		return nil
-	})
+	go func() {
+		disconnected <- sshd.ConnectShellWithKey(s.Addr().String(), "bar", clientKey, func(r io.Reader, w io.WriteCloser) error {
+			close(clientReady)
+			if _, err := io.Copy(io.Discard, r); err != nil {
+				return err
+			}
+			if n, err := w.Write([]byte("alive and well")); n != 0 || err == nil {
+				return errors.New("could write after being kicked")
+			}
+			return nil
+		})
+	}()
 
-	sshd.ConnectShell(s.Addr().String(), "foo", func(r io.Reader, w io.WriteCloser) error {
-		<-users
-		<-users
+	// The server can report a join before the client finishes opening its shell.
+	select {
+	case <-clientReady:
+	case err := <-disconnected:
+		t.Fatalf("client disconnected before reverify: %v", err)
+	}
+
+	err = sshd.ConnectShell(s.Addr().String(), "foo", func(r io.Reader, w io.WriteCloser) error {
+		<-joined
+		<-joined
 		m, ok := host.MemberByID("foo")
 		if !ok {
 			t.Fatal("can't get member foo")
@@ -230,17 +241,18 @@ func TestHostAllowlistCommand(t *testing.T) {
 		scanner.Scan() // Joined
 		scanner.Scan()
 
-		assertLineEq := func(expected ...string) {
+		nextLine := func() string {
+			t.Helper()
 			if !scanner.Scan() {
-				t.Error("no line available")
+				t.Fatalf("expected a line from the server, got EOF or error: %v", scanner.Err())
 			}
-			actual := stripPrompt(scanner.Text())
-			for _, exp := range expected {
-				if exp == actual {
-					return
-				}
+			return stripPrompt(scanner.Text())
+		}
+		assertLineEq := func(want string) {
+			t.Helper()
+			if got := nextLine(); got != want {
+				t.Errorf("got %q, want %q", got, want)
 			}
-			t.Errorf("expected %#v, got %q", expected, actual)
 		}
 		sendCmd := func(cmd string, formatting ...interface{}) {
 			host.HandleMsg(message.ParseInput(fmt.Sprintf(cmd, formatting...), m.User, m.User))
@@ -251,10 +263,7 @@ func TestHostAllowlistCommand(t *testing.T) {
 		m.IsOp = true
 		sendCmd("/allowlist")
 		for _, expected := range [...]string{"Usage", "help", "on, off", "add, remove", "import", "reload", "reverify", "status"} {
-			if !scanner.Scan() {
-				t.Error("no line available")
-			}
-			if actual := stripPrompt(scanner.Text()); !strings.HasPrefix(actual, expected) {
+			if actual := nextLine(); !strings.HasPrefix(actual, expected) {
 				t.Errorf("Unexpected help message order: have %q, want prefix %q", actual, expected)
 			}
 		}
@@ -292,7 +301,7 @@ func TestHostAllowlistCommand(t *testing.T) {
 
 		sendCmd("/allowlist import 5h")
 		if host.auth.allowlist.In(clientKeyFP) {
-			t.Error("imporrted key not seen long enough")
+			t.Error("imported key not seen long enough")
 		}
 		sendCmd("/allowlist import")
 		assertLineEq("users without a public key: [foo]")
@@ -317,9 +326,17 @@ func TestHostAllowlistCommand(t *testing.T) {
 		assertLineEq("allowlist is disabled, so nobody will be kicked")
 		sendCmd("/allowlist on")
 		sendCmd("/allowlist reverify")
-		assertLineEq(" * Kicked during pubkey reverification: bar", " * bar left. (After 0 seconds)")
-		assertLineEq(" * Kicked during pubkey reverification: bar", " * bar left. (After 0 seconds)")
-		kickSignal <- struct{}{}
+		// The client's disconnect can race with the operator announcement.
+		kick, left := nextLine(), nextLine()
+		if strings.HasPrefix(kick, " * bar left.") {
+			kick, left = left, kick
+		}
+		if kick != " * Kicked during pubkey reverification: bar" || !strings.HasPrefix(left, " * bar left. (After ") {
+			t.Errorf("expected a kick and a disconnect, got %q and %q", kick, left)
+		}
+		if err := <-disconnected; err != nil {
+			t.Fatal(err)
+		}
 
 		sendCmd("/allowlist add %s", testKey)
 		sendCmd("/allowlist status")
@@ -330,6 +347,9 @@ func TestHostAllowlistCommand(t *testing.T) {
 		assertLineEq("Err: invalid subcommand: invalidSubcommand")
 		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestHostKick(t *testing.T) {
