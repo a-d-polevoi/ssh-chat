@@ -212,15 +212,19 @@ func loaderFromFile(path string, logger *golog.Logger) sshchat.KeyLoader {
 
 		var keys []ssh.PublicKey
 		scanner := bufio.NewScanner(file)
-		for scanner.Scan() {
-			key, _, _, _, err := ssh.ParseAuthorizedKey(scanner.Bytes())
+		for line := 1; scanner.Scan(); line++ {
+			text := strings.TrimSpace(scanner.Text())
+			if text == "" || strings.HasPrefix(text, "#") {
+				continue
+			}
+			key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
 			if err != nil {
-				if err.Error() == "ssh: no key found" {
-					continue // Skip line
-				}
-				return nil, err
+				return nil, fmt.Errorf("%s:%d: %w", path, line, err)
 			}
 			keys = append(keys, key)
+		}
+		if err := scanner.Err(); err != nil {
+			return nil, err
 		}
 		if keys == nil {
 			logger.Warning("file", path, "contained no keys")
