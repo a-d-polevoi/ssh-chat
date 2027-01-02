@@ -277,7 +277,9 @@ func renderMarkdown(s string) string {
 	if inside_backslash {
 		result += "\\"
 	}
-	result += "\x1b[0m"
+	if strings.Contains(result, "\x1b[") {
+		result += Reset
+	}
 	return result
 }
 
