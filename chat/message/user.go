@@ -263,9 +263,6 @@ func (u *User) render(m Message) string {
 			} else {
 				out += m.RenderFor(cfg)
 			}
-		} else if u.Focused.Len() > 0 && !u.Focused.In(m.From().ID()) {
-			// Skip message during focus
-			return ""
 		} else {
 			out += m.RenderFor(cfg)
 		}
@@ -326,6 +323,10 @@ func (u *User) Send(m Message) error {
 	defer u.mu.Unlock()
 	if u.closed {
 		return ErrUserClosed
+	}
+	if msg, ok := m.(PublicMsg); ok && u != msg.OriginalFrom() &&
+		u.Focused.Len() > 0 && !u.Focused.In(msg.From().ID()) {
+		return nil
 	}
 	if len(u.pending) == maxPending {
 		u.stopLocked()
