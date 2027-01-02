@@ -53,7 +53,7 @@ func parseString(in []byte) (out string, rest []byte, ok bool) {
 		return
 	}
 	length := binary.BigEndian.Uint32(in)
-	if uint32(len(in)) < 4+length {
+	if length > uint32(len(in)-4) {
 		return
 	}
 	out = string(in[4 : 4+length])
