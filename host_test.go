@@ -460,7 +460,7 @@ func TestTimestampEnvConfig(t *testing.T) {
 		input      string
 		timeformat *string
 	}{
-		{"", strptr("15:04")},
+		{"", nil},
 		{"1", strptr("15:04")},
 		{"0", nil},
 		{"time +8h", strptr("15:04")},
@@ -470,11 +470,12 @@ func TestTimestampEnvConfig(t *testing.T) {
 		u := connectUserWithConfig(t, "dingus", map[string]string{
 			"SSHCHAT_TIMESTAMP": tc.input,
 		})
-		userConfig := u.Config()
-		if userConfig.Timeformat != nil && tc.timeformat != nil {
-			if *userConfig.Timeformat != *tc.timeformat {
-				t.Fatal("unexpected timeformat:", *userConfig.Timeformat, "expected:", *tc.timeformat)
-			}
+		got := u.Config().Timeformat
+		if (got == nil) != (tc.timeformat == nil) {
+			t.Fatalf("SSHCHAT_TIMESTAMP=%q: enabled = %t, want %t", tc.input, got != nil, tc.timeformat != nil)
+		}
+		if got != nil && *got != *tc.timeformat {
+			t.Fatalf("SSHCHAT_TIMESTAMP=%q: got %q, want %q", tc.input, *got, *tc.timeformat)
 		}
 	}
 }
@@ -506,8 +507,10 @@ func connectUserWithConfig(t *testing.T, name string, envConfig map[string]strin
 	}
 	defer session.Close()
 
-	for key := range envConfig {
-		session.Setenv(key, envConfig[key])
+	for key, value := range envConfig {
+		if err := session.Setenv(key, value); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	err = session.Shell()
