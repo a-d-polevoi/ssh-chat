@@ -42,6 +42,6 @@ release:
 	CGO_ENABLED=0 GOOS=windows GOARCH=386 LDFLAGS='$(LDFLAGS)' ./build_release "github.com/shazow/ssh-chat/cmd/ssh-chat" README.md LICENSE
 
 deploy: build/ssh-chat-linux_amd64.tgz
-	ssh -p 2022 ssh.chat tar xvz < build/ssh-chat-linux_amd64.tgz
-	@echo " --- Ready to deploy ---"
-	@echo "Run: ssh -t -p 2022 ssh.chat sudo systemctl restart ssh-chat"
+	@test -n "$$DEPLOY_HOST" || { echo "Set DEPLOY_HOST to the SSH deployment host" >&2; exit 1; }
+	ssh -- "$$DEPLOY_HOST" tar xvz < $<
+	@echo "Restart ssh-chat on $$DEPLOY_HOST to use the new build."
