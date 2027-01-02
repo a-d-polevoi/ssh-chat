@@ -3,7 +3,43 @@ package message
 import (
 	"reflect"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestMessageBacklog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		u := NewUser(SimpleID("slow"))
+		m := NewAnnounceMsg("hello")
+		for i := 0; i <= backlogThreshold; i++ {
+			if err := u.Send(m); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Reading one message leaves the backlog at the threshold.
+		time.Sleep(messageTimeout * 3 / 4)
+		if u.ConsumeOne() != m {
+			t.Fatal("lost first message")
+		}
+		time.Sleep(messageTimeout / 2)
+		for i := 0; i < backlogThreshold; i++ {
+			if u.ConsumeOne() != m {
+				t.Fatal("lost message during short pause")
+			}
+		}
+		time.Sleep(messageTimeout)
+		for i := 0; i < backlogThreshold; i++ {
+			if err := u.Send(m); err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(messageTimeout)
+		synctest.Wait()
+		if u.Send(m) != ErrUserClosed {
+			t.Fatal("stalled user still connected")
+		}
+	})
+}
 
 func TestMakeUser(t *testing.T) {
 	var actual, expected []byte

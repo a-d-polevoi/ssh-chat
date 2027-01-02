@@ -15,8 +15,12 @@ import (
 	"github.com/shazow/ssh-chat/set"
 )
 
-const messageBuffer = 5
-const messageTimeout = 5 * time.Second
+// Allow a burst after the initial history, but bound a stalled user's backlog.
+const (
+	backlogThreshold = 2 * HistorySize
+	messageTimeout   = 5 * time.Second
+	maxPending       = 1024
+)
 const reHighlight = `\b(%s)\b`
 const timestampTimeout = 30 * time.Minute
 
@@ -34,11 +38,12 @@ type User struct {
 	colorIdx int
 	joined   time.Time
 	activity atomic.Uint64
-	msg      chan Message
-	done     chan struct{}
+	screen   io.WriteCloser
 
-	screen    io.WriteCloser
-	closeOnce sync.Once
+	ready   sync.Cond
+	pending []Message
+	timeout *time.Timer
+	closed  bool
 
 	mu         sync.Mutex
 	config     UserConfig
@@ -53,11 +58,10 @@ func NewUser(identity Identifier) *User {
 		Identifier: identity,
 		config:     DefaultUserConfig,
 		joined:     time.Now(),
-		msg:        make(chan Message, messageBuffer),
-		done:       make(chan struct{}),
 		Ignored:    set.New(),
 		Focused:    set.New(),
 	}
+	u.ready.L = &u.mu
 	u.activity.Store(activityOrder.Add(1))
 	u.setColorIdx(rand.Int())
 
@@ -157,49 +161,75 @@ func (u *User) setColorIdx(idx int) {
 	u.mu.Unlock()
 }
 
-// Disconnect user, stop accepting messages
+// Disconnect user, stop accepting messages.
 func (u *User) Close() {
-	u.closeOnce.Do(func() {
-		if u.screen != nil {
-			if err := u.screen.Close(); err != nil {
-				logger.Printf("Failed to close user %q screen: %s", u.ID(), err)
-			}
-		}
-		// close(u.msg) TODO: Close?
-		close(u.done)
-	})
+	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
+	u.stopLocked()
+	u.mu.Unlock()
+	u.closeScreen()
 }
 
-// Consume message buffer into the handler. Will block, should be called in a
-// goroutine.
-func (u *User) Consume() {
-	for {
-		select {
-		case <-u.done:
-			return
-		case m, ok := <-u.msg:
-			if !ok {
-				return
-			}
-			u.HandleMsg(m)
+func (u *User) stopLocked() {
+	u.closed = true
+	u.pending = nil
+	if u.timeout != nil {
+		u.timeout.Stop()
+	}
+	u.ready.Broadcast()
+}
+
+func (u *User) closeScreen() {
+	if u.screen != nil {
+		if err := u.screen.Close(); err != nil {
+			logger.Printf("Failed to close user %q screen: %s", u.ID(), err)
 		}
 	}
 }
 
-// Consume one message and stop, mostly for testing
+// Consume writes messages in order until the user disconnects.
+func (u *User) Consume() {
+	for m := u.ConsumeOne(); m != nil; m = u.ConsumeOne() {
+		u.HandleMsg(m)
+	}
+}
+
+// ConsumeOne waits for the next message, or returns nil on disconnect.
 func (u *User) ConsumeOne() Message {
-	return <-u.msg
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for len(u.pending) == 0 && !u.closed {
+		u.ready.Wait()
+	}
+	if len(u.pending) == 0 {
+		return nil
+	}
+	m := u.pending[0]
+	u.pending[0] = nil
+	if len(u.pending) == 1 {
+		u.pending = u.pending[:0]
+	} else {
+		u.pending = u.pending[1:]
+	}
+	if u.timeout != nil {
+		if len(u.pending) < backlogThreshold {
+			u.timeout.Stop()
+			u.timeout = nil
+		} else {
+			u.timeout.Reset(messageTimeout)
+		}
+	}
+	return m
 }
 
 // Check if there are pending messages, used for testing
 func (u *User) HasMessages() bool {
-	select {
-	case msg := <-u.msg:
-		u.msg <- msg
-		return true
-	default:
-		return false
-	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return len(u.pending) != 0
 }
 
 // SetHighlight sets the highlighting regular expression to match string.
@@ -286,17 +316,23 @@ func (u *User) HandleMsg(m Message) error {
 	return u.writeMsg(m)
 }
 
-// Add message to consume by user
+// Send queues a message without waiting for terminal I/O.
 func (u *User) Send(m Message) error {
-	select {
-	case <-u.done:
-		return ErrUserClosed
-	case u.msg <- m:
-	case <-time.After(messageTimeout):
-		logger.Printf("Message buffer full, closing: %s", u.ID())
-		u.Close()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.closed {
 		return ErrUserClosed
 	}
+	if len(u.pending) == maxPending {
+		u.stopLocked()
+		go u.closeScreen()
+		return ErrUserClosed
+	}
+	u.pending = append(u.pending, m)
+	if len(u.pending) == backlogThreshold {
+		u.timeout = time.AfterFunc(messageTimeout, u.Close)
+	}
+	u.ready.Signal()
 	return nil
 }
 

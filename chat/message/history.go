@@ -6,6 +6,8 @@ import (
 	"sync"
 )
 
+// HistorySize is the number of messages replayed on join.
+const HistorySize = 20
 const timestampFmt = "2006-01-02 15:04:05"
 
 // History contains the history entries
