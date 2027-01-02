@@ -904,7 +904,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 			case "add":
 				replyLines = forPubkeyUser(args[1:], func(pk ssh.PublicKey) { h.auth.Allowlist(pk, 0) })
 			case "remove":
-				replyLines = forPubkeyUser(args[1:], func(pk ssh.PublicKey) { h.auth.Allowlist(pk, 1) })
+				replyLines = forPubkeyUser(args[1:], func(pk ssh.PublicKey) { h.auth.allowlist.Remove(newAuthKey(pk)) })
 			case "import":
 				replyLines, err = allowlistImport(args[1:])
 			case "reload":
