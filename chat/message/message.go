@@ -78,8 +78,9 @@ type PublicMsg struct {
 	Msg
 	order uint64
 
-	from *User
+	from         *User
 	originalFrom *User
+	impersonated bool
 }
 
 func NewPublicMsg(body string, from *User, originalFrom *User) PublicMsg {
@@ -89,8 +90,9 @@ func NewPublicMsg(body string, from *User, originalFrom *User) PublicMsg {
 			body:      body,
 			timestamp: time.Now(),
 		},
-		from: from,
+		from:         from,
 		originalFrom: originalFrom,
+		impersonated: from != originalFrom,
 	}
 }
 

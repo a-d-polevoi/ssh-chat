@@ -7,6 +7,25 @@ import (
 	"time"
 )
 
+func TestBroadcastEcho(t *testing.T) {
+	u := NewUser(SimpleID("bridge"))
+	other := NewUser(SimpleID("Alice Smith"))
+	own := Snapshot(NewPublicMsg("hello", u, u))
+	relayed := Snapshot(NewPublicMsg("hello", other, u))
+	if got := u.render(own); got != "[bridge] hello"+Newline {
+		t.Errorf("own echo: %q", got)
+	}
+	if got := u.render(relayed); got != "Alice Smith: hello"+Newline {
+		t.Errorf("relayed echo: %q", got)
+	}
+	cfg := u.Config()
+	cfg.Echo = false
+	u.SetConfig(cfg)
+	if u.render(own) != "" || u.render(relayed) != "" {
+		t.Error("disabled echo returned a message")
+	}
+}
+
 func TestMessageBacklog(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		u := NewUser(SimpleID("slow"))

@@ -112,6 +112,7 @@ func (r *Room) HandleMsg(m message.Message) {
 		// History and all recipients must see the same order, including on join.
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		m = message.Snapshot(m)
 	}
 	select {
 	case <-r.done:

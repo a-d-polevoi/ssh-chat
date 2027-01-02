@@ -263,7 +263,7 @@ func (u *User) render(m Message) string {
 			if !cfg.Echo {
 				return ""
 			}
-			if u == m.From() {
+			if !m.impersonated {
 				out += m.RenderSelf(cfg)
 			} else {
 				out += m.RenderFor(cfg)

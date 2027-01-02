@@ -681,3 +681,32 @@ func TestConcurrentRenameAndLeave(t *testing.T) {
 		t.Errorf("members after disconnect: %v", names)
 	}
 }
+
+func TestHistoryAfterRename(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	id := alice.Identifier.(*Identity)
+	id.SetSymbol("+")
+	h.HandleMsg(message.NewPublicMsg("hi", alice.User, alice.User))
+	h.HandleMsg(message.NewEmoteMsg("waves", alice.User, alice.User))
+	if err := h.Rename(alice, "rob"); err != nil {
+		t.Fatal(err)
+	}
+	id.SetSymbol("-")
+	check := func(user *chat.Member) {
+		t.Helper()
+		user.ConsumeOne() // Alice joined
+		user.ConsumeOne() // Bob joined
+		for _, want := range []string{"+ alice: hi", "** + alice waves"} {
+			if got := user.ConsumeOne().String(); got != want {
+				t.Errorf("%s received %q, want %q", user.ID(), got, want)
+			}
+		}
+	}
+	check(alice)
+	check(bob)
+	late, err := h.Join(message.NewUser(&Identity{id: "late"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(late)
+}

@@ -26,8 +26,49 @@ func NewHistory(size int) *History {
 	}
 }
 
-// Add adds the given entry to the entries in the history
+type historyID struct {
+	SimpleID
+	name string
+}
+
+func (id historyID) Name() string { return id.name }
+
+// Preserve the displayed name and color without retaining a live session.
+func historySender(u *User) *User {
+	if u == nil {
+		return nil
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return &User{Identifier: historyID{SimpleID(u.ID()), u.Name()}, colorIdx: u.colorIdx}
+}
+
+// Snapshot fixes the displayed sender before delivery can be delayed by a queue.
+func Snapshot(entry Message) Message {
+	switch m := entry.(type) {
+	case PublicMsg:
+		m.from = historySender(m.from)
+		return m
+	case *EmoteMsg:
+		saved := *m
+		saved.from = historySender(m.from)
+		return &saved
+	}
+	return entry
+}
+
+// Add records a snapshot without retaining the SSH session used for live echo.
 func (h *History) Add(entry Message) {
+	switch m := entry.(type) {
+	case PublicMsg:
+		m.originalFrom = nil
+		entry = m
+	case *EmoteMsg:
+		saved := *m
+		saved.originalFrom = nil
+		entry = &saved
+	}
+
 	h.Lock()
 	defer h.Unlock()
 
