@@ -260,12 +260,16 @@ func (r *Room) IsOp(u *message.User) bool {
 
 // Topic of the room.
 func (r *Room) Topic() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.topic
 }
 
 // SetTopic will set the topic of the room.
 func (r *Room) SetTopic(s string) {
+	r.mu.Lock()
 	r.topic = s
+	r.mu.Unlock()
 }
 
 // NamesPrefix lists all members' names with a given prefix, used to query
