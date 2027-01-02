@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shazow/ssh-chat/chat"
 	"github.com/shazow/ssh-chat/chat/message"
@@ -603,5 +604,80 @@ func TestInvalidModerationDuration(t *testing.T) {
 		if err := runCommand(h, alice, cmd); err == nil || bob.IsOp() {
 			t.Fatalf("%q should fail without changing permissions", cmd)
 		}
+	}
+}
+
+func TestRenameCollision(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	alice.SetOp(true)
+	if err := runCommand(h, alice, "/rename bob ALICE +"); err == nil {
+		t.Fatal("accepted a name already in use")
+	}
+	if bob.Name() != "bob" {
+		t.Fatalf("failed rename changed display name to %q", bob.Name())
+	}
+	if err := runCommand(h, alice, "/rename bob Rob +"); err != nil {
+		t.Fatal(err)
+	}
+	if current, _ := h.MemberByID("rob"); current != bob || bob.Name() != "+ Rob" {
+		t.Fatal("new name and symbol not applied to the same member")
+	}
+}
+
+func TestRenameDoesNotBlockBroadcast(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	for alice.HasMessages() {
+		alice.ConsumeOne()
+	}
+	waiting := make(chan struct{})
+	resume := make(chan struct{})
+	bob.OnChange = func() {
+		close(waiting)
+		<-resume
+	}
+	done := make(chan error, 1)
+	go func() { done <- h.Rename(bob, "rob") }()
+	<-waiting
+	sent := make(chan struct{})
+	go func() {
+		h.HandleMsg(message.NewAnnounceMsg("hello"))
+		close(sent)
+	}()
+	select {
+	case <-sent:
+	case <-time.After(time.Second):
+		t.Error("broadcast blocked by prompt update")
+	}
+	close(resume)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{" * bob is now known as rob.", " * hello"} {
+		if !alice.HasMessages() {
+			t.Fatalf("missing %q", want)
+		}
+		if got := alice.ConsumeOne().String(); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestConcurrentRenameAndLeave(t *testing.T) {
+	h, alice, bob := commandHost(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.Rename(bob, "rob")
+		bob.SetOp(true)
+	}()
+	h.NamesPrefix("")
+	message.DefaultTheme.ColorName(bob.User)
+	bob.IsOp()
+	if err := h.Leave(bob.User); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if names := h.NamesPrefix(""); len(names) != 1 || names[0] != alice.ID() {
+		t.Errorf("members after disconnect: %v", names)
 	}
 }

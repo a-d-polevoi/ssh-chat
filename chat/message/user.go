@@ -130,13 +130,18 @@ func (u *User) SetConfig(cfg UserConfig) {
 
 // Rename the user with a new Identifier.
 func (u *User) SetID(id string) {
+	u.SetIDSilently(id)
+	if u.OnChange != nil {
+		u.OnChange()
+	}
+}
+
+// SetIDSilently lets the room release its lock before updating the terminal.
+func (u *User) SetIDSilently(id string) {
 	u.mu.Lock()
 	u.Identifier.SetID(id)
 	u.colorIdx = rand.Int()
 	u.mu.Unlock()
-	if u.OnChange != nil {
-		u.OnChange()
-	}
 }
 
 // ReplyTo returns the last user that messaged this user.

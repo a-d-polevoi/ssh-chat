@@ -683,43 +683,39 @@ func (h *Host) InitCommands(c *chat.Commands) {
 				return errors.New("user not found")
 			}
 
-			symbolSet := false
-			if len(args) == 3 {
+			oldID := member.ID()
+			newID := sanitize.Name(args[1])
+			setSymbol := len(args) == 3
+			id, ok := member.Identifier.(*Identity)
+			if setSymbol {
+				if !ok {
+					return errors.New("user does not support setting symbol")
+				}
+				if newID == "" {
+					newID = oldID
+				}
+			} else if newID == oldID {
+				return errors.New("new name is the same as the original")
+			}
+			if newID != oldID {
+				if err := room.Rename(member, newID); err != nil {
+					return err
+				}
+				body := fmt.Sprintf("%s was renamed by %s.", oldID, msg.From().Name())
+				room.Send(message.NewAnnounceMsg(body))
+			}
+			if setSymbol {
 				s := args[2]
 				if s == "remove" {
 					s = ""
 				}
-				if id, ok := member.Identifier.(*Identity); ok {
-					id.SetSymbol(s)
-				} else {
-					return errors.New("user does not support setting symbol")
+				id.SetSymbol(s)
+				if member.OnChange != nil {
+					member.OnChange()
 				}
-
 				body := fmt.Sprintf("Assigned symbol %q by %s.", s, msg.From().Name())
 				room.Send(message.NewSystemMsg(body, member.User))
-				symbolSet = true
 			}
-
-			oldID := member.ID()
-			newID := sanitize.Name(args[1])
-			if newID == oldID && !symbolSet {
-				return errors.New("new name is the same as the original")
-			} else if (newID == "" || newID == oldID) && symbolSet {
-				if member.User.OnChange != nil {
-					member.User.OnChange()
-				}
-				return nil
-			}
-
-			member.SetID(newID)
-			err := room.Rename(oldID, member)
-			if err != nil {
-				member.SetID(oldID)
-				return err
-			}
-
-			body := fmt.Sprintf("%s was renamed by %s.", oldID, msg.From().Name())
-			room.Send(message.NewAnnounceMsg(body))
 
 			return nil
 		},

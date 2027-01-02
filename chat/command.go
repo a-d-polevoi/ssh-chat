@@ -154,7 +154,7 @@ func InitCommands(c *Commands) {
 			}
 			u := msg.From()
 
-			member, ok := room.MemberByID(u.ID())
+			member, ok := room.Member(u)
 			if !ok {
 				return errors.New("failed to find member")
 			}
@@ -164,13 +164,7 @@ func InitCommands(c *Commands) {
 			if newID == oldID {
 				return errors.New("new name is the same as the original")
 			}
-			member.SetID(newID)
-			err := room.Rename(oldID, member)
-			if err != nil {
-				member.SetID(oldID)
-				return err
-			}
-			return nil
+			return room.Rename(member, newID)
 		},
 	})
 

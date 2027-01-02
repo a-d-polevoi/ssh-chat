@@ -219,18 +219,29 @@ func (r *Room) Leave(u *message.User) error {
 	return nil
 }
 
-// Rename member with a new identity. This will not call rename on the member.
-func (r *Room) Rename(oldID string, u message.Identifier) error {
-	if u.ID() == "" {
+// Rename changes the name only after the room has accepted it.
+func (r *Room) Rename(member *Member, newID string) error {
+	if newID == "" {
 		return ErrInvalidName
 	}
-	err := r.Members.Replace(oldID, set.Itemize(u.ID(), u))
-	if err != nil {
+	r.mu.Lock()
+	oldID := member.ID()
+	if current, ok := r.MemberByID(oldID); !ok || current != member {
+		r.mu.Unlock()
+		return set.ErrMissing
+	}
+	if err := r.Members.Replace(oldID, set.Itemize(newID, member)); err != nil {
+		r.mu.Unlock()
 		return err
 	}
+	member.SetIDSilently(newID)
+	s := fmt.Sprintf("%s is now known as %s.", oldID, newID)
+	r.broadcastLocked(message.NewAnnounceMsg(s), "")
+	r.mu.Unlock()
 
-	s := fmt.Sprintf("%s is now known as %s.", oldID, u.ID())
-	r.Send(message.NewAnnounceMsg(s))
+	if member.OnChange != nil {
+		member.OnChange()
+	}
 	return nil
 }
 
