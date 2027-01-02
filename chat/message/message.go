@@ -76,12 +76,15 @@ func (m Msg) Timestamp() time.Time {
 // PublicMsg is any message from a user sent to the room.
 type PublicMsg struct {
 	Msg
+	order uint64
+
 	from *User
 	originalFrom *User
 }
 
 func NewPublicMsg(body string, from *User, originalFrom *User) PublicMsg {
 	return PublicMsg{
+		order: activityOrder.Add(1),
 		Msg: Msg{
 			body:      body,
 			timestamp: time.Now(),

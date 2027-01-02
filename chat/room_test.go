@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"testing/synctest"
 
 	"github.com/shazow/ssh-chat/chat/message"
 	"github.com/shazow/ssh-chat/set"
@@ -460,6 +461,11 @@ func TestRoomNames(t *testing.T) {
 }
 
 func TestRoomNamesPrefix(t *testing.T) {
+	// All activity happens at the same instant.
+	synctest.Test(t, testRoomNamesPrefix)
+}
+
+func testRoomNamesPrefix(t *testing.T) {
 	r := NewRoom()
 
 	s := &MockScreen{}

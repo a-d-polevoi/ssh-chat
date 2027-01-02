@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/shazow/ssh-chat/set"
@@ -21,6 +22,9 @@ const timestampTimeout = 30 * time.Minute
 
 var ErrUserClosed = errors.New("user closed")
 
+// Join and message times may be identical on coarse system clocks.
+var activityOrder atomic.Uint64
+
 // User definition, implemented set Item interface and io.Writer
 type User struct {
 	Identifier
@@ -29,6 +33,7 @@ type User struct {
 	Focused  set.Interface
 	colorIdx int
 	joined   time.Time
+	activity atomic.Uint64
 	msg      chan Message
 	done     chan struct{}
 
@@ -53,6 +58,7 @@ func NewUser(identity Identifier) *User {
 		Ignored:    set.New(),
 		Focused:    set.New(),
 	}
+	u.activity.Store(activityOrder.Add(1))
 	u.setColorIdx(rand.Int())
 
 	return &u
@@ -213,6 +219,7 @@ func (u *User) render(m Message) string {
 		if u == m.OriginalFrom() {
 			u.mu.Lock()
 			u.lastMsg = m.Timestamp()
+			u.activity.Store(m.order)
 			u.mu.Unlock()
 
 			if !cfg.Echo {
@@ -315,28 +322,11 @@ func init() {
 	// TODO: Seed random?
 }
 
-// RecentActiveUsers is a slice of *Users that knows how to be sorted by the
-// time of the last message. If no message has been sent, then fall back to the
-// time joined instead.
+// RecentActiveUsers sorts users by their last public message or join.
 type RecentActiveUsers []*User
 
 func (a RecentActiveUsers) Len() int      { return len(a) }
 func (a RecentActiveUsers) Swap(i, j int) { a[i], a[j] = a[j], a[i] }
 func (a RecentActiveUsers) Less(i, j int) bool {
-	a[i].mu.Lock()
-	defer a[i].mu.Unlock()
-	a[j].mu.Lock()
-	defer a[j].mu.Unlock()
-
-	ai := a[i].lastMsg
-	if ai.IsZero() {
-		ai = a[i].joined
-	}
-
-	aj := a[j].lastMsg
-	if aj.IsZero() {
-		aj = a[j].joined
-	}
-
-	return ai.After(aj)
+	return a[i].activity.Load() > a[j].activity.Load()
 }
