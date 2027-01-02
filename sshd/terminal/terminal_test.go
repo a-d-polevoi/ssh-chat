@@ -111,6 +111,10 @@ var keyPressTests = []struct {
 		line: "foo",
 	},
 	{
+		in:   "a\ufffdb\r",
+		line: "a\ufffdb",
+	},
+	{
 		in:   "a\x1b[Cb\r", // right
 		line: "ab",
 	},

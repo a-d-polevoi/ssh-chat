@@ -832,11 +832,12 @@ func (t *Terminal) readLine() (line string, err error) {
 		rest := t.remainder
 		lineOk := false
 		for !lineOk {
-			var key rune
-			key, rest = bytesToKey(rest, t.pasteActive)
-			if key == utf8.RuneError {
+			// ssh-chat: a literal replacement character consumes input too.
+			key, remaining := bytesToKey(rest, t.pasteActive)
+			if key == utf8.RuneError && len(remaining) == len(rest) {
 				break
 			}
+			rest = remaining
 			if !t.pasteActive {
 				if key == keyCtrlD {
 					if len(t.line) == 0 {
