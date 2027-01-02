@@ -44,6 +44,7 @@ type User struct {
 	pending []Message
 	timeout *time.Timer
 	closed  bool
+	drained chan struct{}
 
 	mu         sync.Mutex
 	config     UserConfig
@@ -200,13 +201,38 @@ func (u *User) Consume() {
 	for m := u.ConsumeOne(); m != nil; m = u.ConsumeOne() {
 		u.HandleMsg(m)
 	}
+	u.mu.Lock()
+	if u.drained != nil {
+		close(u.drained)
+	}
+	u.mu.Unlock()
+}
+
+// Drain stops accepting messages and waits for Consume to finish before logout.
+func (u *User) Drain() {
+	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
+	if u.drained == nil {
+		u.drained = make(chan struct{})
+		u.ready.Signal()
+	}
+	done := u.drained
+	u.mu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(messageTimeout):
+		u.Close()
+	}
 }
 
 // ConsumeOne waits for the next message, or returns nil on disconnect.
 func (u *User) ConsumeOne() Message {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	for len(u.pending) == 0 && !u.closed {
+	for len(u.pending) == 0 && !u.closed && u.drained == nil {
 		u.ready.Wait()
 	}
 	if len(u.pending) == 0 {
@@ -328,7 +354,7 @@ func (u *User) HandleMsg(m Message) error {
 func (u *User) Send(m Message) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.closed {
+	if u.closed || u.drained != nil {
 		return ErrUserClosed
 	}
 	if msg, ok := m.(PublicMsg); ok && u != msg.OriginalFrom() &&

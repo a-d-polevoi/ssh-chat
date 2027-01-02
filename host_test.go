@@ -605,10 +605,13 @@ func TestExitRestoresPasteMode(t *testing.T) {
 	go host.Serve()
 	for _, cmd := range []string{"/exit", "/quit"} {
 		err := sshd.ConnectShell(s.Addr().String(), "alice", func(r io.Reader, w io.WriteCloser) error {
-			if _, err := io.WriteString(w, cmd+"\r"); err != nil {
+			if _, err := io.WriteString(w, "/names\r"+cmd+"\r"); err != nil {
 				return err
 			}
 			out, err := io.ReadAll(r)
+			if !strings.Contains(string(out), "connected:") {
+				t.Errorf("%s lost the preceding /names response", cmd)
+			}
 			if err == nil && !strings.Contains(string(out), "\x1b[?2004l") {
 				t.Errorf("%s did not disable bracketed paste", cmd)
 			}

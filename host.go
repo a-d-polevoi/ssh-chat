@@ -244,6 +244,7 @@ func (h *Host) Connect(term *sshd.Terminal) {
 	}
 
 	err = h.Leave(user)
+	user.Drain()
 	if err != nil {
 		logger.Errorf("[%s] Failed to leave: %s", term.Conn.RemoteAddr(), err)
 		return
