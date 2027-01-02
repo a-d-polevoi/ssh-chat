@@ -139,9 +139,9 @@ func (h *Host) Connect(term *sshd.Terminal) {
 	}
 
 	member, err := h.Join(user)
-	if err != nil {
-		// Try again...
-		id.SetName(fmt.Sprintf("Guest%d", count))
+	for err == set.ErrCollision || err == chat.ErrInvalidName {
+		user.SetID(fmt.Sprintf("Guest%d", count))
+		count++
 		member, err = h.Join(user)
 	}
 	if err != nil {

@@ -108,6 +108,12 @@ func getHost(t *testing.T, auth *Auth) (*sshd.SSHListener, *Host) {
 }
 
 func TestHostNameCollision(t *testing.T) {
+	testHostNameCollision(t, "foo", "Guest1")
+	testHostNameCollision(t, "Guest1", "Guest2")
+}
+
+func testHostNameCollision(t *testing.T, requested, fallback string) {
+	t.Helper()
 	s, host := getHost(t, nil)
 	defer s.Close()
 	go host.Serve()
@@ -133,16 +139,16 @@ func TestHostNameCollision(t *testing.T) {
 	}
 
 	addr := s.Addr().String()
-	err := sshd.ConnectShell(addr, "foo", func(r io.Reader, w io.WriteCloser) error {
+	err := sshd.ConnectShell(addr, requested, func(r io.Reader, w io.WriteCloser) error {
 		first := bufio.NewReader(r)
-		checkJoin(first, "foo", 1)
-		checkPrompt(first, "foo")
-		return sshd.ConnectShell(addr, "foo", func(r io.Reader, w io.WriteCloser) error {
+		checkJoin(first, requested, 1)
+		checkPrompt(first, requested)
+		return sshd.ConnectShell(addr, requested, func(r io.Reader, w io.WriteCloser) error {
 			second := bufio.NewReader(r)
-			checkJoin(first, "Guest1", 2)
-			checkJoin(second, "foo", 1)
-			checkJoin(second, "Guest1", 2)
-			checkPrompt(second, "Guest1")
+			checkJoin(first, fallback, 2)
+			checkJoin(second, requested, 1)
+			checkJoin(second, fallback, 2)
+			checkPrompt(second, fallback)
 			return nil
 		})
 	})
