@@ -96,6 +96,26 @@ func TestAuthPassphrases(t *testing.T) {
 	}
 }
 
+func TestBanQuery(t *testing.T) {
+	auth := NewAuth()
+	for _, query := range []string{"client=foo ip=bad", "ip=127.0.0.1 unknown=x", "client=", "client=foo invalid", "1m"} {
+		if err := auth.BanQuery(query); err == nil {
+			t.Errorf("accepted %q", query)
+		}
+		if ips, keys, clients := auth.Banned(); len(ips)+len(keys)+len(clients) != 0 {
+			t.Fatalf("partially applied %q: %v %v %v", query, ips, keys, clients)
+		}
+	}
+
+	if err := auth.BanQuery("ip=127.0.0.1 client=foo 1m"); err != nil {
+		t.Fatal(err)
+	}
+	ips, _, clients := auth.Banned()
+	if len(ips) != 1 || ips[0] != "127.0.0.1" || len(clients) != 1 || clients[0] != "foo" {
+		t.Errorf("unexpected bans: %v %v", ips, clients)
+	}
+}
+
 func TestAllowlistReload(t *testing.T) {
 	key, err := NewRandomPublicKey(2048)
 	if err != nil {

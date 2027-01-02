@@ -364,29 +364,43 @@ func (a *Auth) BanQuery(q string) error {
 			return err
 		}
 		fields = fields[:len(fields)-1]
+		if len(fields) == 0 {
+			return errors.New("missing ban condition")
+		}
 	}
+	var clients, fingerprints []string
+	var ips []net.IP
 	for _, field := range fields {
 		parts := strings.SplitN(field, "=", 2)
-		if len(parts) != 2 {
+		if len(parts) != 2 || parts[1] == "" {
 			return fmt.Errorf("invalid query: %q", q)
 		}
 		key, value := parts[0], parts[1]
 		switch key {
 		case "client":
-			a.BanClient(value, d)
+			clients = append(clients, value)
 		case "fingerprint":
 			// TODO: Add a validity check?
-			a.BanFingerprint(value, d)
+			fingerprints = append(fingerprints, value)
 		case "ip":
 			ip := net.ParseIP(value)
-			if ip.String() == "" {
-				return fmt.Errorf("invalid ip value: %q", ip)
+			if ip == nil {
+				return fmt.Errorf("invalid ip value: %q", value)
 			}
-			a.BanAddr(&net.TCPAddr{IP: ip}, d)
+			ips = append(ips, ip)
 		default:
 			return fmt.Errorf("unknown query field: %q", field)
 		}
 	}
 
+	for _, client := range clients {
+		a.BanClient(client, d)
+	}
+	for _, fingerprint := range fingerprints {
+		a.BanFingerprint(fingerprint, d)
+	}
+	for _, ip := range ips {
+		a.BanAddr(&net.TCPAddr{IP: ip}, d)
+	}
 	return nil
 }
