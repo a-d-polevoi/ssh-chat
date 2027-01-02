@@ -2,6 +2,14 @@ package message
 
 import "testing"
 
+func TestDeterministicColor(t *testing.T) {
+	// This name has the high bit set in its color index.
+	u := NewUserDeterministic(SimpleID("maria"))
+	if got := DefaultTheme.ColorName(u); got != "\033[38;05;210mmaria"+Reset {
+		t.Errorf("unexpected color: %q", got)
+	}
+}
+
 func TestThemePalette(t *testing.T) {
 	var expected, actual string
 

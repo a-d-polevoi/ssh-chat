@@ -100,7 +100,8 @@ func (p Palette) Get(i int) Style {
 	if p.size == 1 {
 		return p.colors[0]
 	}
-	return p.colors[i%(p.size-1)]
+	// Deterministic colors use all 32 bits of the name hash, even on 32-bit hosts.
+	return p.colors[uint(i)%uint(p.size-1)]
 }
 
 func (p Palette) Len() int {
