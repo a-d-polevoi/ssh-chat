@@ -634,8 +634,6 @@ func (h *Host) InitCommands(c *chat.Commands) {
 			var until time.Duration
 			if len(args) > 1 {
 				if args[1] == "remove" {
-					// Expire instantly
-					until = time.Duration(1)
 					opValue = false
 				} else {
 					until, _ = time.ParseDuration(args[1])
@@ -649,12 +647,12 @@ func (h *Host) InitCommands(c *chat.Commands) {
 			member.IsOp = opValue
 
 			id := member.Identifier.(*Identity)
-			h.auth.Op(id.PublicKey(), until)
-
 			var body string
 			if opValue {
+				h.auth.Op(id.PublicKey(), until)
 				body = fmt.Sprintf("Made op by %s.", msg.From().Name())
 			} else {
+				h.auth.ops.Remove(newAuthKey(id.PublicKey()))
 				body = fmt.Sprintf("Removed op by %s.", msg.From().Name())
 			}
 			room.Send(message.NewSystemMsg(body, member.User))
