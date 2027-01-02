@@ -126,6 +126,7 @@ func testHostNameCollision(t *testing.T, requested, fallback string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		line = strings.TrimPrefix(line, "\x1b[?2004h")
 		got := stripPrompt(strings.TrimRight(line, "\r\n"))
 		if want := fmt.Sprintf(" * %s joined. (Connected: %d)", name, count); got != want {
 			t.Fatalf("got %q, want %q", got, want)
@@ -594,6 +595,59 @@ func TestNameAndCommandCompletion(t *testing.T) {
 	}
 	if got, _, ok := complete("bo", 2, '\t'); !ok || got != "bob: " {
 		t.Errorf("unexpected nickname completion: %q", got)
+	}
+}
+
+func TestExitRestoresPasteMode(t *testing.T) {
+	s, host := getHost(t, nil)
+	defer s.Close()
+	defer host.Close()
+	go host.Serve()
+	for _, cmd := range []string{"/exit", "/quit"} {
+		err := sshd.ConnectShell(s.Addr().String(), "alice", func(r io.Reader, w io.WriteCloser) error {
+			if _, err := io.WriteString(w, cmd+"\r"); err != nil {
+				return err
+			}
+			out, err := io.ReadAll(r)
+			if err == nil && !strings.Contains(string(out), "\x1b[?2004l") {
+				t.Errorf("%s did not disable bracketed paste", cmd)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPastedCommand(t *testing.T) {
+	s, host := getHost(t, nil)
+	defer s.Close()
+	defer host.Close()
+	go host.Serve()
+	addr := s.Addr().String()
+	err := sshd.ConnectShell(addr, "alice", func(r io.Reader, w io.WriteCloser) error {
+		scanner := bufio.NewScanner(r)
+		if !scanner.Scan() || !strings.Contains(scanner.Text(), "\x1b[?2004h") {
+			return errors.New("bracketed paste was not enabled")
+		}
+		// Clear the pasted text before submitting a different command.
+		if _, err := io.WriteString(w, "\x1b[200~/msg bob private\r\nmore\x1b[201~\x15/names\r"); err != nil {
+			return err
+		}
+		for scanner.Scan() {
+			line := stripPrompt(scanner.Text())
+			if strings.Contains(line, "connected:") {
+				return nil
+			}
+			if strings.Contains(line, "Err:") || strings.Contains(line, "Pasted command ignored") {
+				return fmt.Errorf("paste submitted before Enter: %q", line)
+			}
+		}
+		return errors.New("missing /names response after paste")
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

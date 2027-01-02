@@ -19,6 +19,7 @@ import (
 	"github.com/shazow/ssh-chat/internal/sanitize"
 	"github.com/shazow/ssh-chat/set"
 	"github.com/shazow/ssh-chat/sshd"
+	"github.com/shazow/ssh-chat/sshd/terminal"
 )
 
 const maxInputLength int = 1024
@@ -125,6 +126,10 @@ func (h *Host) Connect(term *sshd.Terminal) {
 	// Close term once user is closed.
 	defer user.Close()
 	defer term.Close()
+	if !apiMode {
+		term.SetBracketedPasteMode(true)
+		defer term.SetBracketedPasteMode(false)
+	}
 
 	h.mu.Lock()
 	motd := h.motd
@@ -197,7 +202,7 @@ func (h *Host) Connect(term *sshd.Terminal) {
 		if err == io.EOF {
 			// Closed
 			break
-		} else if err != nil {
+		} else if err != nil && err != terminal.ErrPasteIndicator {
 			logger.Errorf("[%s] Terminal reading error: %s", term.Conn.RemoteAddr(), err)
 			break
 		}
@@ -213,20 +218,25 @@ func (h *Host) Connect(term *sshd.Terminal) {
 		}
 
 		if !member.IsOp() {
-			err = ratelimit.Count(1)
-			if err != nil {
+			if err := ratelimit.Count(1); err != nil {
 				user.Send(message.NewSystemMsg("Message rejected: Rate limiting is in effect.", user))
 				continue
 			}
 		}
 
+		// A pasted command could be a private message. Never broadcast it as text.
+		if err == terminal.ErrPasteIndicator && strings.HasPrefix(strings.TrimSpace(line), "/") {
+			user.Send(message.NewSystemMsg("Pasted command ignored. Enter the command without a trailing newline.", user))
+			continue
+		}
 		m := message.ParseInput(line, user, user)
 
-		if !apiMode {
-			if m, ok := m.(*message.CommandMsg); ok {
-				// Other messages render themselves by the room, commands we'll
-				// have to re-echo ourselves manually.
-				user.HandleMsg(m)
+		if cmd, ok := m.(*message.CommandMsg); ok {
+			if !apiMode {
+				user.HandleMsg(cmd)
+			}
+			if cmd.Command() == "/exit" || cmd.Command() == "/quit" {
+				break
 			}
 		}
 
