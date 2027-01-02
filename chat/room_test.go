@@ -31,19 +31,6 @@ func (s *MockScreen) Close() error {
 	return nil
 }
 
-func TestRoomServe(t *testing.T) {
-	ch := NewRoom()
-	ch.Send(message.NewAnnounceMsg("hello"))
-
-	received := <-ch.broadcast
-	actual := received.String()
-	expected := " * hello"
-
-	if actual != expected {
-		t.Errorf("Got: %q; Expected: %q", actual, expected)
-	}
-}
-
 type ScreenedUser struct {
 	user   *message.User
 	screen *MockScreen
@@ -53,7 +40,6 @@ func TestIgnore(t *testing.T) {
 	var buffer []byte
 
 	ch := NewRoom()
-	go ch.Serve()
 	defer ch.Close()
 
 	// Create 3 users, join the room and clear their screen buffers
@@ -171,7 +157,6 @@ func TestMute(t *testing.T) {
 	var buffer []byte
 
 	ch := NewRoom()
-	go ch.Serve()
 	defer ch.Close()
 
 	// Create 3 users, join the room and clear their screen buffers
@@ -284,7 +269,6 @@ func TestRoomJoin(t *testing.T) {
 	u := message.NewUserScreen(message.SimpleID("foo"), s)
 
 	ch := NewRoom()
-	go ch.Serve()
 	defer ch.Close()
 
 	_, err := ch.Join(u)
@@ -316,84 +300,34 @@ func TestRoomJoin(t *testing.T) {
 	}
 }
 
-func TestRoomDoesntBroadcastAnnounceMessagesWhenQuiet(t *testing.T) {
+func TestRoomQuiet(t *testing.T) {
+	r := NewRoom()
+	defer r.Close()
 	u := message.NewUser(message.SimpleID("foo"))
-	u.SetConfig(message.UserConfig{
-		Quiet: true,
-	})
-
-	ch := NewRoom()
-	defer ch.Close()
-
-	_, err := ch.Join(u)
-	if err != nil {
+	if _, err := r.Join(u); err != nil {
 		t.Fatal(err)
 	}
+	u.ConsumeOne() // Joined
+	r.Send(message.ParseInput("/quiet", u, u))
+	r.Send(message.NewAnnounceMsg("hidden"))
+	r.Send(message.NewSystemMsg("notice", u))
+	r.Send(message.NewEmoteMsg("waves", u, u))
+	pm := message.NewPrivateMsg("hi", u, u)
+	r.Send(&pm)
+	r.Send(message.NewPublicMsg("hello", u, u))
+	r.Send(message.ParseInput("/quiet", u, u))
+	r.Send(message.NewAnnounceMsg("visible"))
 
-	if u.HasMessages() {
-		t.Fatal("quiet user received a join announcement")
-	}
-
-	go func() {
-		/*
-			for {
-				msg := u.ConsumeChan()
-				if _, ok := msg.(*message.AnnounceMsg); ok {
-					t.Errorf("Got unexpected `%T`", msg)
-				}
-			}
-		*/
-		// XXX: Fix this
-	}()
-
-	// Call with an AnnounceMsg and all the other types
-	// and assert we received only non-announce messages
-	ch.HandleMsg(message.NewAnnounceMsg("Ignored"))
-	// Assert we still get all other types of messages
-	ch.HandleMsg(message.NewEmoteMsg("hello", u, u))
-	ch.HandleMsg(message.NewSystemMsg("hello", u))
-	ch.HandleMsg(message.NewPrivateMsg("hello", u, u))
-	ch.HandleMsg(message.NewPublicMsg("hello", u, u))
-}
-
-func TestRoomQuietToggleBroadcasts(t *testing.T) {
-	u := message.NewUser(message.SimpleID("foo"))
-	u.SetConfig(message.UserConfig{
-		Quiet: true,
-	})
-
-	ch := NewRoom()
-	defer ch.Close()
-
-	_, err := ch.Join(u)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if u.HasMessages() {
-		t.Fatal("quiet user received a join announcement")
-	}
-
-	u.SetConfig(message.UserConfig{
-		Quiet: false,
-	})
-
-	expectedMsg := message.NewAnnounceMsg("Ignored")
-	ch.HandleMsg(expectedMsg)
-	msg := u.ConsumeOne()
-	if _, ok := msg.(*message.AnnounceMsg); !ok {
-		t.Errorf("Got: `%T`; Expected: `%T`", msg, expectedMsg)
-	}
-
-	u.SetConfig(message.UserConfig{
-		Quiet: true,
-	})
-
-	ch.HandleMsg(message.NewAnnounceMsg("Ignored"))
-	ch.HandleMsg(message.NewSystemMsg("hello", u))
-	msg = u.ConsumeOne()
-	if _, ok := msg.(*message.AnnounceMsg); ok {
-		t.Errorf("Got unexpected `%T`", msg)
+	for _, want := range []string{
+		"-> Quiet mode is toggled ON", "-> notice", "** foo waves", "[PM from foo] hi",
+		"foo: hello", "-> Quiet mode is toggled OFF", " * visible",
+	} {
+		if !u.HasMessages() {
+			t.Fatalf("missing %q", want)
+		}
+		if got := u.ConsumeOne().String(); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
 	}
 }
 
@@ -404,7 +338,6 @@ func TestQuietToggleDisplayState(t *testing.T) {
 	u := message.NewUserScreen(message.SimpleID("foo"), s)
 
 	ch := NewRoom()
-	go ch.Serve()
 	defer ch.Close()
 
 	_, err := ch.Join(u)
@@ -445,7 +378,6 @@ func TestRoomNames(t *testing.T) {
 	u := message.NewUserScreen(message.SimpleID("foo"), s)
 
 	ch := NewRoom()
-	go ch.Serve()
 	defer ch.Close()
 
 	_, err := ch.Join(u)
@@ -518,6 +450,28 @@ func testRoomNamesPrefix(t *testing.T) {
 
 	if got, want := r.NamesPrefix("bar"), []string{}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got: %q; want: %q", got, want)
+	}
+}
+
+func TestClosedRoom(t *testing.T) {
+	r := NewRoom()
+	u := message.NewUser(message.SimpleID("foo"))
+	if _, err := r.Join(u); err != nil {
+		t.Fatal(err)
+	}
+	u.ConsumeOne() // Joined
+	r.Send(message.NewAnnounceMsg("hello"))
+	if got := u.ConsumeOne().String(); got != " * hello" {
+		t.Fatalf("got %q, want announcement", got)
+	}
+	r.Close()
+	r.Serve() // Existing callers must return after shutdown.
+	r.Send(message.NewAnnounceMsg("late message"))
+	if r.history.Len() != 2 || r.Members.Len() != 0 {
+		t.Error("closed room retained a member or recorded a late message")
+	}
+	if _, err := r.Join(u); err != ErrRoomClosed {
+		t.Errorf("Join returned %v, want ErrRoomClosed", err)
 	}
 }
 

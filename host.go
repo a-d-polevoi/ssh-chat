@@ -72,7 +72,6 @@ func NewHost(listener *sshd.SSHListener, auth *Auth) *Host {
 	h.InitCommands(&h.commands)
 	room.SetCommands(h.commands)
 
-	go room.Serve()
 	return &h
 }
 
@@ -231,13 +230,7 @@ func (h *Host) Connect(term *sshd.Terminal) {
 			}
 		}
 
-		// FIXME: Any reason to use h.room.Send(m) instead?
-		h.HandleMsg(m)
-
-		if apiMode {
-			// Skip the remaining rendering workarounds
-			continue
-		}
+		h.Send(m)
 	}
 
 	err = h.Leave(user)

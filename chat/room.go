@@ -13,7 +13,6 @@ import (
 )
 
 const historyLen = message.HistorySize
-const roomBuffer = 10
 
 // ErrRoomClosed is the error returned when a message is sent to a room that is already
 // closed.
@@ -62,10 +61,9 @@ func (m *Member) SetMute(muted bool) {
 type Room struct {
 	topic     string
 	history   *message.History
-	broadcast chan message.Message
 	commands  Commands
 	mu        sync.Mutex
-	closed    bool
+	done      chan struct{}
 	closeOnce sync.Once
 
 	Members *set.Set
@@ -73,12 +71,10 @@ type Room struct {
 
 // NewRoom creates a new room.
 func NewRoom() *Room {
-	broadcast := make(chan message.Message, roomBuffer)
-
 	return &Room{
-		broadcast: broadcast,
-		history:   message.NewHistory(historyLen),
-		commands:  *defaultCommands,
+		done:     make(chan struct{}),
+		history:  message.NewHistory(historyLen),
+		commands: *defaultCommands,
 
 		Members: set.New(),
 	}
@@ -93,14 +89,14 @@ func (r *Room) SetCommands(commands Commands) {
 func (r *Room) Close() {
 	r.closeOnce.Do(func() {
 		r.mu.Lock()
-		r.closed = true
-		r.mu.Unlock()
-		r.Members.Each(func(_ string, item set.Item) error {
-			item.Value().(*Member).Close()
-			return nil
-		})
+		close(r.done)
+		members := r.Members.ListPrefix("")
 		r.Members.Clear()
-		close(r.broadcast)
+		r.mu.Unlock()
+
+		for _, item := range members {
+			item.Value().(*Member).Close()
+		}
 	})
 }
 
@@ -109,45 +105,45 @@ func (r *Room) SetLogging(out io.Writer) {
 	r.history.SetOutput(out)
 }
 
-// HandleMsg reacts to a message, will block until done.
+// HandleMsg runs commands inline. Only the terminal writes are asynchronous.
 func (r *Room) HandleMsg(m message.Message) {
-	var fromID string
-	if fromMsg, ok := m.(message.MessageFrom); ok {
-		fromID = fromMsg.From().ID()
-	}
-
-	if fromID != "" {
-		if item, err := r.Members.Get(fromID); err == nil {
-			if member, ok := item.Value().(*Member); ok && member.IsMuted() {
-				// Short circuit message handling for muted users
-				if _, ok = m.(*message.CommandMsg); !ok {
-					member.User.Send(m)
-				}
-				return
-			}
-		}
-	}
-
-	switch m := m.(type) {
-	case *message.CommandMsg:
-		cmd := *m
-		err := r.commands.Run(r, cmd)
-		if err != nil {
-			m := message.NewSystemMsg(fmt.Sprintf("Err: %s", err), cmd.From())
-			r.HandleMsg(m)
-		}
-	case message.MessageTo:
-		user := m.To()
-		if user.Ignored.In(fromID) {
-			return // Skip ignored
-		}
-
-		user.Send(m)
-	default:
+	cmd, isCommand := m.(*message.CommandMsg)
+	if !isCommand {
+		// History and all recipients must see the same order, including on join.
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.broadcastLocked(m, fromID)
 	}
+	select {
+	case <-r.done:
+		return
+	default:
+	}
+	var fromID string
+	if from, ok := m.(message.MessageFrom); ok {
+		fromID = from.From().ID()
+		if member, ok := r.MemberByID(fromID); ok && member.IsMuted() {
+			if !isCommand {
+				member.User.Send(m)
+			}
+			return
+		}
+	}
+	if isCommand {
+		if err := r.commands.Run(r, *cmd); err != nil {
+			r.Send(message.NewSystemMsg(fmt.Sprintf("Err: %s", err), cmd.From()))
+		}
+		return
+	}
+
+	if direct, ok := m.(message.MessageTo); ok {
+		user := direct.To()
+		if !user.Ignored.In(fromID) {
+			user.Send(m)
+		}
+		return
+	}
+
+	r.broadcastLocked(m, fromID)
 }
 
 // Hold r.mu across the history update and delivery to the same set of members.
@@ -166,17 +162,15 @@ func (r *Room) broadcastLocked(m message.Message, fromID string) {
 	})
 }
 
-// Serve will consume the broadcast room and handle the messages, should be
-// run in a goroutine.
-func (r *Room) Serve() {
-	for m := range r.broadcast {
-		r.HandleMsg(m)
-	}
+// Send accepts the same input as HandleMsg.
+func (r *Room) Send(m message.Message) {
+	r.HandleMsg(m)
 }
 
-// Send message, buffered by a chan.
-func (r *Room) Send(m message.Message) {
-	r.broadcast <- m
+// Serve waits for the room to close.
+// Deprecated: delivery no longer requires a separate goroutine.
+func (r *Room) Serve() {
+	<-r.done
 }
 
 // History feeds the room's recent message history to the user's handler.
@@ -194,8 +188,10 @@ func (r *Room) Join(u *message.User) (*Member, error) {
 	member := &Member{User: u}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
+	select {
+	case <-r.done:
 		return nil, ErrRoomClosed
+	default:
 	}
 	if err := r.Members.Add(set.Itemize(u.ID(), member)); err != nil {
 		return nil, err

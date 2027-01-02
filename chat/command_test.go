@@ -12,7 +12,6 @@ func TestAwayCommands(t *testing.T) {
 	InitCommands(cmds)
 
 	room := NewRoom()
-	go room.Serve()
 	defer room.Close()
 
 	// steps are order dependent
@@ -66,5 +65,26 @@ func TestAwayCommands(t *testing.T) {
 			}
 
 		})
+	}
+}
+
+func TestCommandOutputOrder(t *testing.T) {
+	room := NewRoom()
+	defer room.Close()
+	u := message.NewUser(message.SimpleID("alice"))
+	m, err := room.Join(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetOp(true)
+	room.HandleMsg(message.ParseInput("/me waves", u, u))
+	room.HandleMsg(message.ParseInput("hello", u, u))
+	room.Send(message.ParseInput("/impersonate bob /me nods", u, u))
+	room.Send(message.ParseInput("/impersonate bob hi", u, u))
+	u.ConsumeOne() // Joined
+	for _, want := range []string{"** alice waves", "alice: hello", "** bob nods", "bob: hi"} {
+		if got := u.ConsumeOne().String(); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
 	}
 }

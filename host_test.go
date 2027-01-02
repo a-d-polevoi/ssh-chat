@@ -396,6 +396,7 @@ func TestHostKick(t *testing.T) {
 	s, host := getHost(t, NewAuth())
 	defer s.Close()
 	addr := s.Addr().String()
+	defer host.Close()
 	go host.Serve()
 
 	g := errgroup.Group{}
