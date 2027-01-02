@@ -560,3 +560,23 @@ func TestReplyAfterNameReuse(t *testing.T) {
 		t.Errorf("stale reply completion: %q", line)
 	}
 }
+
+func TestNameAndCommandCompletion(t *testing.T) {
+	h, alice, _ := commandHost(t)
+	alice.Identifier.(*Identity).SetSymbol("+")
+	complete := h.AutoCompleteFunction(alice.User)
+	if got, _, ok := complete("bo", 0, '\t'); ok {
+		t.Errorf("completed an empty prefix to %q", got)
+	}
+	for _, line := range []string{"bo ", "bo\u00a0", "/unknown", "ali"} {
+		if got, _, ok := complete(line, len(line), '\t'); ok {
+			t.Errorf("unexpected completion of %q to %q", line, got)
+		}
+	}
+	if got, _, ok := complete("/ban", 4, '\t'); !ok || got != "/ban " {
+		t.Errorf("changed an exact command to %q", got)
+	}
+	if got, _, ok := complete("bo", 2, '\t'); !ok || got != "bob: " {
+		t.Errorf("unexpected nickname completion: %q", got)
+	}
+}

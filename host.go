@@ -281,12 +281,13 @@ func (h *Host) completeName(partial string, skipName string) string {
 }
 
 func (h *Host) completeCommand(partial string) string {
+	var match string
 	for cmd := range h.commands {
-		if strings.HasPrefix(cmd, partial) {
-			return cmd
+		if strings.HasPrefix(cmd, partial) && (match == "" || cmd < match) {
+			match = cmd
 		}
 	}
-	return ""
+	return match
 }
 
 // AutoCompleteFunction returns a callback for terminal autocompletion
@@ -296,16 +297,14 @@ func (h *Host) AutoCompleteFunction(u *message.User) func(line string, pos int, 
 			return
 		}
 
-		if line == "" || strings.HasSuffix(line[:pos], " ") {
-			// Don't autocomplete spaces.
+		fields := strings.Fields(line[:pos])
+		if len(fields) == 0 {
 			return
 		}
-
-		fields := strings.Fields(line[:pos])
-		isFirst := len(fields) < 2
-		partial := ""
-		if len(fields) > 0 {
-			partial = fields[len(fields)-1]
+		isFirst := len(fields) == 1
+		partial := fields[len(fields)-1]
+		if !strings.HasSuffix(line[:pos], partial) {
+			return // The cursor follows whitespace.
 		}
 		posPartial := pos - len(partial)
 
@@ -313,6 +312,9 @@ func (h *Host) AutoCompleteFunction(u *message.User) func(line string, pos int, 
 		if isFirst && strings.HasPrefix(line, "/") {
 			// Command
 			completed = h.completeCommand(partial)
+			if completed == "" {
+				return
+			}
 			if completed == "/reply" {
 				replyTo := u.ReplyTo()
 				if replyTo != nil {
@@ -333,7 +335,7 @@ func (h *Host) AutoCompleteFunction(u *message.User) func(line string, pos int, 
 			completed = ":" + completed + ":"
 		} else {
 			// Name
-			completed = h.completeName(partial, u.Name())
+			completed = h.completeName(partial, u.ID())
 			if completed == "" {
 				return
 			}
