@@ -37,4 +37,10 @@ func TestMessage(t *testing.T) {
 	}
 }
 
-// TODO: Add theme rendering tests
+func TestRenderWithoutHighlight(t *testing.T) {
+	u := NewUser(SimpleID("alice"))
+	m := NewPublicMsg("hello", u, u)
+	if got := m.RenderFor(UserConfig{Theme: MonoTheme}); got != "alice: hello" {
+		t.Errorf("unexpected plain message: %q", got)
+	}
+}
