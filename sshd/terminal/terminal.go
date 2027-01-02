@@ -90,6 +90,7 @@ type Terminal struct {
 	// pasteActive is true iff there is a bracketed paste operation in
 	// progress.
 	pasteActive bool
+	afterCR     bool // ssh-chat: CR and LF may arrive in different reads.
 
 	// cursorX contains the current X value of the cursor where the left
 	// edge is 0. cursorY contains the row number where the first row of
@@ -838,6 +839,11 @@ func (t *Terminal) readLine() (line string, err error) {
 				break
 			}
 			rest = remaining
+			skipLF := t.afterCR && key == keyLF
+			t.afterCR = key == keyEnter
+			if skipLF {
+				continue
+			}
 			if !t.pasteActive {
 				if key == keyCtrlD {
 					if len(t.line) == 0 {
@@ -860,10 +866,6 @@ func (t *Terminal) readLine() (line string, err error) {
 			}
 			if !t.pasteActive {
 				lineIsPasted = false
-			}
-			// If we have CR, consume LF if present (CRLF sequence) to avoid returning an extra empty line.
-			if key == keyEnter && len(rest) > 0 && rest[0] == keyLF {
-				rest = rest[1:]
 			}
 			line, lineOk = t.handleKey(key)
 		}
