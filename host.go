@@ -853,7 +853,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 		}
 		allowlistedUsers := []string{}
 		allowlistedKeys := []string{}
-		h.auth.allowlist.Each(func(key string, item set.Item) error {
+		for _, item := range h.auth.allowlist.ListPrefix("") {
 			keyFP := item.Key()
 			if forConnectedUsers(func(user *chat.Member, pk ssh.PublicKey) error {
 				if pk != nil && sshd.Fingerprint(pk) == keyFP {
@@ -865,8 +865,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 				// if we land here, the key matches no users
 				allowlistedKeys = append(allowlistedKeys, keyFP)
 			}
-			return nil
-		})
+		}
 		if len(allowlistedUsers) != 0 {
 			msgs = append(msgs, "Connected users on the allowlist: "+strings.Join(allowlistedUsers, ", "))
 		}
