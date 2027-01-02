@@ -247,7 +247,7 @@ func TestHostAllowlistCommand(t *testing.T) {
 		}
 
 		sendCmd("/allowlist")
-		assertLineEq("Err: must be op\r")
+		assertLineEq("Err: must be op")
 		m.IsOp = true
 		sendCmd("/allowlist")
 		for _, expected := range [...]string{"Usage", "help", "on, off", "add, remove", "import", "reload", "reverify", "status"} {
@@ -275,14 +275,14 @@ func TestHostAllowlistCommand(t *testing.T) {
 			t.Error("allowlist not empty before adding anyone")
 		}
 		sendCmd("/allowlist add ssh-invalid blah ssh-rsa wrongAsWell invalid foo bar %s", testKey)
-		assertLineEq("users without a public key: [foo]\r")
-		assertLineEq("invalid users: [invalid]\r")
-		assertLineEq("invalid keys: [ssh-invalid blah ssh-rsa wrongAsWell]\r")
+		assertLineEq("users without a public key: [foo]")
+		assertLineEq("invalid users: [invalid]")
+		assertLineEq("invalid keys: [ssh-invalid blah ssh-rsa wrongAsWell]")
 		if !host.auth.allowlist.In(testKeyFP) || !host.auth.allowlist.In(clientKeyFP) {
 			t.Error("failed to add keys to allowlist")
 		}
 		sendCmd("/allowlist remove invalid bar")
-		assertLineEq("invalid users: [invalid]\r")
+		assertLineEq("invalid users: [invalid]")
 		if host.auth.allowlist.In(clientKeyFP) {
 			t.Error("failed to remove key from allowlist")
 		}
@@ -295,7 +295,7 @@ func TestHostAllowlistCommand(t *testing.T) {
 			t.Error("imporrted key not seen long enough")
 		}
 		sendCmd("/allowlist import")
-		assertLineEq("users without a public key: [foo]\r")
+		assertLineEq("users without a public key: [foo]")
 		if !host.auth.allowlist.In(clientKeyFP) {
 			t.Error("failed to import key")
 		}
@@ -309,25 +309,25 @@ func TestHostAllowlistCommand(t *testing.T) {
 			t.Error("kept allowlist to be cleared")
 		}
 		sendCmd("/allowlist reload thisIsWrong")
-		assertLineEq("Err: must specify whether to keep or flush current entries\r")
+		assertLineEq("Err: must specify whether to keep or flush current entries")
 		sendCmd("/allowlist reload")
-		assertLineEq("Err: must specify whether to keep or flush current entries\r")
+		assertLineEq("Err: must specify whether to keep or flush current entries")
 
 		sendCmd("/allowlist reverify")
-		assertLineEq("allowlist is disabled, so nobody will be kicked\r")
+		assertLineEq("allowlist is disabled, so nobody will be kicked")
 		sendCmd("/allowlist on")
 		sendCmd("/allowlist reverify")
-		assertLineEq(" * Kicked during pubkey reverification: bar\r", " * bar left. (After 0 seconds)\r")
-		assertLineEq(" * Kicked during pubkey reverification: bar\r", " * bar left. (After 0 seconds)\r")
+		assertLineEq(" * Kicked during pubkey reverification: bar", " * bar left. (After 0 seconds)")
+		assertLineEq(" * Kicked during pubkey reverification: bar", " * bar left. (After 0 seconds)")
 		kickSignal <- struct{}{}
 
 		sendCmd("/allowlist add %s", testKey)
 		sendCmd("/allowlist status")
-		assertLineEq("allowlist enabled\r")
-		assertLineEq(fmt.Sprintf("Keys on the allowlist without connected user: %s\r", testKeyFP))
+		assertLineEq("allowlist enabled")
+		assertLineEq(fmt.Sprintf("Keys on the allowlist without connected user: %s", testKeyFP))
 
 		sendCmd("/allowlist invalidSubcommand")
-		assertLineEq("Err: invalid subcommand: invalidSubcommand\r")
+		assertLineEq("Err: invalid subcommand: invalidSubcommand")
 		return nil
 	})
 }
@@ -369,7 +369,7 @@ func TestHostKick(t *testing.T) {
 			scanner.Scan() // Prompt
 
 			scanner.Scan() // Kick result
-			if actual, expected := stripPrompt(scanner.Text()), " * bar was kicked by quux.\r"; actual != expected {
+			if actual, expected := stripPrompt(scanner.Text()), " * bar was kicked by quux."; actual != expected {
 				t.Errorf("Failed to detect kick:\n Got: %q;\nWant: %q", actual, expected)
 			}
 

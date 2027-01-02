@@ -710,6 +710,9 @@ func writeWithCRLF(w io.Writer, buf []byte) (n int, err error) {
 		todo := len(buf)
 		if i >= 0 {
 			todo = i
+			if i > 0 && buf[i-1] == '\r' {
+				todo++ // ssh-chat: preserve an existing CRLF.
+			}
 		}
 
 		var nn int
@@ -720,7 +723,7 @@ func writeWithCRLF(w io.Writer, buf []byte) (n int, err error) {
 		}
 		buf = buf[todo:]
 
-		if i >= 0 {
+		if i == todo {
 			if _, err = w.Write(crlf); err != nil {
 				return n, err
 			}

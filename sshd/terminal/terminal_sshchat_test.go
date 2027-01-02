@@ -82,3 +82,15 @@ func TestVisualLength(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteMixedNewlines(t *testing.T) {
+	buf := new(bytes.Buffer)
+	term := NewTerminal(buf, ">")
+	const input = "1\n2\r\n\n"
+	if n, err := term.Write([]byte(input)); err != nil || n != len(input) {
+		t.Fatalf("Write returned %d, %v", n, err)
+	}
+	if got, want := buf.String(), "1\r\n2\r\n\r\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
