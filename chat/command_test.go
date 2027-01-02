@@ -47,7 +47,7 @@ func TestAwayCommands(t *testing.T) {
 			u := message.NewUser(message.SimpleID("shark"))
 
 			for _, s := range []step{steps[c[0]], steps[c[1]], steps[c[2]]} {
-				msg, _ := message.NewPublicMsg(s.Msg, u).ParseCommand()
+				msg, _ := message.NewPublicMsg(s.Msg, u, u).ParseCommand()
 
 				awayBeforeCommand, _, _ := u.GetAway()
 

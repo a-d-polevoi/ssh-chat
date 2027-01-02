@@ -13,13 +13,13 @@ func TestMessage(t *testing.T) {
 
 	u := NewUser(SimpleID("foo"))
 	expected = "foo: hello"
-	actual = NewPublicMsg("hello", u).String()
+	actual = NewPublicMsg("hello", u, u).String()
 	if actual != expected {
 		t.Errorf("Got: `%s`; Expected: `%s`", actual, expected)
 	}
 
 	expected = "** foo sighs."
-	actual = NewEmoteMsg("sighs.", u).String()
+	actual = NewEmoteMsg("sighs.", u, u).String()
 	if actual != expected {
 		t.Errorf("Got: `%s`; Expected: `%s`", actual, expected)
 	}

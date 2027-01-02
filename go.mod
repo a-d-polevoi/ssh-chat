@@ -5,11 +5,12 @@ require (
 	github.com/jessevdk/go-flags v1.5.0
 	github.com/kenshaw/emoji v0.2.1
 	github.com/shazow/rateio v0.0.0-20200113175441-4461efc8bdc4
-	golang.org/x/crypto v0.3.0
-	golang.org/x/sync v0.0.0-20210220032951-036812b2e83c
-	golang.org/x/sys v0.2.0
-	golang.org/x/term v0.2.0
-	golang.org/x/text v0.4.0
+	golang.org/x/crypto v0.59.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.44.0
 )
 
-go 1.17
+require golang.org/x/sys v0.51.0 // indirect
+
+go 1.26.0

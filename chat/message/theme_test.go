@@ -59,7 +59,7 @@ func TestTheme(t *testing.T) {
 		t.Errorf("Got: %q; Expected: %q", actual, expected)
 	}
 
-	msg := NewPublicMsg("hello", u)
+	msg := NewPublicMsg("hello", u, u)
 	actual = msg.Render(&colorTheme)
 	expected = "\033[38;05;5mfoo\033[0m: hello"
 	if actual != expected {

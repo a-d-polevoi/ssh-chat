@@ -40,7 +40,7 @@ Play around with it. Additional [deploy examples are here](https://github.com/sh
 Most people just want the [latest binary release](https://github.com/shazow/ssh-chat/releases/). If you’re sure you want to compile it from source, read on:
 
 You can compile ssh-chat by using `make build`. The resulting binary is portable and
-can be run on any system with a similar OS and CPU arch. Go 1.8 or higher is required to compile.
+can be run on any system with a similar OS and CPU arch. Go 1.26 or higher is required to compile.
 
 If you’re developing on this repo, there is a handy Makefile that should set
 things up with `make run`.
@@ -62,7 +62,9 @@ Application Options:
   -i, --identity=  Private key to identify server with. (default: ~/.ssh/id_rsa)
       --bind=      Host and port to listen on. (default: 0.0.0.0:2022)
       --admin=     File of public keys who are admins.
-      --whitelist= Optional file of public keys who are allowed to connect.
+      --allowlist= Optional file of public keys who are allowed to connect.
+      --require-pubkey
+                   Refuse connections that do not present a public key. Any key is accepted.
       --motd=      Optional Message of the Day file.
       --log=       Write chat log to this file.
       --pprof=     Enable pprof http server for profiling.

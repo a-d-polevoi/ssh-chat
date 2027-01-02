@@ -105,7 +105,7 @@ func TestIgnore(t *testing.T) {
 	}
 
 	// when an emote is sent by an ignored user, it should not be displayed for ignorer
-	ch.HandleMsg(message.NewEmoteMsg("is crying", ignored.user))
+	ch.HandleMsg(message.NewEmoteMsg("is crying", ignored.user, ignored.user))
 	if ignorer.user.HasMessages() {
 		t.Fatal("should not have emote messages")
 	}
@@ -115,7 +115,7 @@ func TestIgnore(t *testing.T) {
 	expectOutput(t, buffer, "** "+ignored.user.Name()+" is crying"+message.Newline)
 
 	// when a message is sent from the ignored user, it is delivered to non-ignoring users
-	ch.HandleMsg(message.NewPublicMsg("hello", ignored.user))
+	ch.HandleMsg(message.NewPublicMsg("hello", ignored.user, ignored.user))
 	other.user.HandleMsg(other.user.ConsumeOne())
 	other.screen.Read(&buffer)
 	expectOutput(t, buffer, ignored.user.Name()+": hello"+message.Newline)
@@ -147,7 +147,7 @@ func TestIgnore(t *testing.T) {
 	}
 
 	// after unignoring a user, its messages can be received again
-	ch.HandleMsg(message.NewPublicMsg("hello again!", ignored.user))
+	ch.HandleMsg(message.NewPublicMsg("hello again!", ignored.user, ignored.user))
 
 	// ensure ignorer has received the message
 	if !ignorer.user.HasMessages() {
@@ -220,8 +220,8 @@ func TestMute(t *testing.T) {
 	}
 
 	// when an emote is sent by a muted user, it should not be displayed for anyone
-	ch.HandleMsg(message.NewPublicMsg("hello!", muted.user))
-	ch.HandleMsg(message.NewEmoteMsg("is crying", muted.user))
+	ch.HandleMsg(message.NewPublicMsg("hello!", muted.user, muted.user))
+	ch.HandleMsg(message.NewEmoteMsg("is crying", muted.user, muted.user))
 
 	if muter.user.HasMessages() {
 		muter.user.HandleMsg(muter.user.ConsumeOne())
@@ -240,7 +240,7 @@ func TestMute(t *testing.T) {
 	}
 	expectOutput(t, buffer, "-> Unmuted: "+muted.user.Name()+message.Newline)
 
-	ch.HandleMsg(message.NewPublicMsg("hello again!", muted.user))
+	ch.HandleMsg(message.NewPublicMsg("hello again!", muted.user, muted.user))
 	other.user.HandleMsg(other.user.ConsumeOne())
 	other.screen.Read(&buffer)
 	expectOutput(t, buffer, muted.user.Name()+": hello again!"+message.Newline)
@@ -256,7 +256,7 @@ func expectOutput(t *testing.T, buffer []byte, expected string) {
 }
 
 func sendCommand(cmd string, mock ScreenedUser, room *Room, buffer *[]byte) error {
-	msg, ok := message.NewPublicMsg(cmd, mock.user).ParseCommand()
+	msg, ok := message.NewPublicMsg(cmd, mock.user, mock.user).ParseCommand()
 	if !ok {
 		return errors.New("cannot parse command message")
 	}
@@ -298,7 +298,7 @@ func TestRoomJoin(t *testing.T) {
 		t.Errorf("Got: %q; Expected: %q", actual, expected)
 	}
 
-	ch.Send(message.ParseInput("/me says hello.", u))
+	ch.Send(message.ParseInput("/me says hello.", u, u))
 	u.HandleMsg(u.ConsumeOne())
 	expected = []byte("** foo says hello." + message.Newline)
 	s.Read(&actual)
@@ -340,10 +340,10 @@ func TestRoomDoesntBroadcastAnnounceMessagesWhenQuiet(t *testing.T) {
 	// and assert we received only non-announce messages
 	ch.HandleMsg(message.NewAnnounceMsg("Ignored"))
 	// Assert we still get all other types of messages
-	ch.HandleMsg(message.NewEmoteMsg("hello", u))
+	ch.HandleMsg(message.NewEmoteMsg("hello", u, u))
 	ch.HandleMsg(message.NewSystemMsg("hello", u))
 	ch.HandleMsg(message.NewPrivateMsg("hello", u, u))
-	ch.HandleMsg(message.NewPublicMsg("hello", u))
+	ch.HandleMsg(message.NewPublicMsg("hello", u, u))
 }
 
 func TestRoomQuietToggleBroadcasts(t *testing.T) {
@@ -408,7 +408,7 @@ func TestQuietToggleDisplayState(t *testing.T) {
 		t.Errorf("Got: %q; Expected: %q", actual, expected)
 	}
 
-	ch.Send(message.ParseInput("/quiet", u))
+	ch.Send(message.ParseInput("/quiet", u, u))
 
 	u.HandleMsg(u.ConsumeOne())
 	expected = []byte("-> Quiet mode is toggled ON" + message.Newline)
@@ -417,7 +417,7 @@ func TestQuietToggleDisplayState(t *testing.T) {
 		t.Errorf("Got: %q; Expected: %q", actual, expected)
 	}
 
-	ch.Send(message.ParseInput("/quiet", u))
+	ch.Send(message.ParseInput("/quiet", u, u))
 
 	u.HandleMsg(u.ConsumeOne())
 	expected = []byte("-> Quiet mode is toggled OFF" + message.Newline)
@@ -449,7 +449,7 @@ func TestRoomNames(t *testing.T) {
 		t.Errorf("Got: %q; Expected: %q", actual, expected)
 	}
 
-	ch.Send(message.ParseInput("/names", u))
+	ch.Send(message.ParseInput("/names", u, u))
 
 	u.HandleMsg(u.ConsumeOne())
 	expected = []byte("-> 1 connected: foo" + message.Newline)
@@ -478,7 +478,7 @@ func TestRoomNamesPrefix(t *testing.T) {
 
 	sendMsg := func(from *Member, body string) {
 		// lastMsg is set during render of self messags, so we can't use NewMsg
-		from.HandleMsg(message.NewPublicMsg(body, from.User))
+		from.HandleMsg(message.NewPublicMsg(body, from.User, from.User))
 	}
 
 	// Inject some activity

@@ -385,6 +385,9 @@ func (m PrivateMsg) OriginalFrom() *User {
 }
 
 func (m PrivateMsg) Render(t *Theme) string {
+	if t == nil {
+		return fmt.Sprintf("[PM from %s] %s", m.from.ID(), m.body)
+	}
 	return renderMessageFor("[PM from ", m.from, "] ", m.body, t, nil, true)
 }
 
