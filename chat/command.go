@@ -375,7 +375,7 @@ func InitCommands(c *Commands) {
 				return nil
 			}
 
-			if id == msg.From().ID() {
+			if strings.EqualFold(id, msg.From().ID()) {
 				return errors.New("cannot ignore self")
 			}
 			target, ok := room.MemberByID(id)

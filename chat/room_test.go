@@ -84,6 +84,14 @@ func TestIgnore(t *testing.T) {
 	ignored := users[1]
 	other := users[2]
 
+	if err := sendCommand("/ignore USER0", ignorer, ch, &buffer); err != nil {
+		t.Fatal(err)
+	}
+	expectOutput(t, buffer, "-> Err: cannot ignore self"+message.Newline)
+	if ignorer.user.Ignored.Len() != 0 {
+		t.Error("ignored self under different capitalization")
+	}
+
 	// test ignoring unexisting user
 	if err := sendCommand("/ignore test", ignorer, ch, &buffer); err != nil {
 		t.Fatal(err)
