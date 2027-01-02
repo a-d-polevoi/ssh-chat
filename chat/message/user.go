@@ -126,9 +126,10 @@ func (u *User) SetConfig(cfg UserConfig) {
 
 // Rename the user with a new Identifier.
 func (u *User) SetID(id string) {
+	u.mu.Lock()
 	u.Identifier.SetID(id)
-	u.setColorIdx(rand.Int())
-
+	u.colorIdx = rand.Int()
+	u.mu.Unlock()
 	if u.OnChange != nil {
 		u.OnChange()
 	}
@@ -151,7 +152,9 @@ func (u *User) SetReplyTo(user *User) {
 // setColorIdx will set the colorIdx to a specific value, primarily used for
 // testing.
 func (u *User) setColorIdx(idx int) {
+	u.mu.Lock()
 	u.colorIdx = idx
+	u.mu.Unlock()
 }
 
 // Disconnect user, stop accepting messages

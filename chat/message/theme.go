@@ -141,7 +141,10 @@ func (theme Theme) ColorName(u *User) string {
 		return name
 	}
 
-	return theme.names.Get(u.colorIdx).Format(name)
+	u.mu.Lock()
+	idx := u.colorIdx
+	u.mu.Unlock()
+	return theme.names.Get(idx).Format(name)
 }
 
 // Colorize the PM string
