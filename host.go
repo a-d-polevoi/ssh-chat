@@ -529,7 +529,11 @@ func (h *Host) InitCommands(c *chat.Commands) {
 
 			var until time.Duration
 			if len(args) > 1 {
-				until, _ = time.ParseDuration(args[1])
+				var err error
+				until, err = parseModerationDuration(args[1])
+				if err != nil {
+					return err
+				}
 			}
 
 			id := target.Identifier.(*Identity)
@@ -637,7 +641,11 @@ func (h *Host) InitCommands(c *chat.Commands) {
 				if args[1] == "remove" {
 					opValue = false
 				} else {
-					until, _ = time.ParseDuration(args[1])
+					var err error
+					until, err = parseModerationDuration(args[1])
+					if err != nil {
+						return err
+					}
 				}
 			}
 
@@ -812,7 +820,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 	allowlistImport := func(args []string) (msgs []string, err error) {
 		var since time.Duration
 		if len(args) > 0 {
-			since, err = time.ParseDuration(args[0])
+			since, err = parseModerationDuration(args[0])
 			if err != nil {
 				return
 			}

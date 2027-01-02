@@ -337,6 +337,8 @@ func TestHostAllowlistCommand(t *testing.T) {
 			t.Error("removed wrong key")
 		}
 
+		sendCmd("/allowlist import -5m")
+		assertLineEq("Err: duration cannot be negative")
 		sendCmd("/allowlist import 5h")
 		if host.auth.allowlist.In(clientKeyFP) {
 			t.Error("imported key not seen long enough")

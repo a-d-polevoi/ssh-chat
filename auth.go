@@ -345,10 +345,16 @@ func (a *Auth) BanAddr(addr net.Addr, d time.Duration) {
 	logger.Debugf("Added to bannedAddr: %q (for %s)", authItem.Key(), d)
 }
 
-// BanQuery takes space-separated key="value" pairs to ban, including ip, fingerprint, client.
-// Fields without an = will be treated as a duration, applied to the next field.
-// For example: 5s client=foo 10min ip=1.1.1.1
-// Will ban client foo for 5 seconds, and ip 1.1.1.1 for 10min.
+func parseModerationDuration(s string) (time.Duration, error) {
+	d, err := time.ParseDuration(s)
+	if d < 0 {
+		return 0, errors.New("duration cannot be negative")
+	}
+	return d, err
+}
+
+// BanQuery applies an optional trailing duration to all space-separated bans.
+// For example: "client=foo bar" ip=127.0.0.1 5m
 func (a *Auth) BanQuery(q string) error {
 	r := csv.NewReader(strings.NewReader(q))
 	r.Comma = ' '
@@ -359,7 +365,7 @@ func (a *Auth) BanQuery(q string) error {
 
 	var d time.Duration
 	if last := fields[len(fields)-1]; !strings.Contains(last, "=") {
-		d, err = time.ParseDuration(last)
+		d, err = parseModerationDuration(last)
 		if err != nil {
 			return err
 		}
