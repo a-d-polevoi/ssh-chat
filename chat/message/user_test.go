@@ -1,7 +1,6 @@
 package message
 
 import (
-	"math/rand"
 	"reflect"
 	"testing"
 )
@@ -34,8 +33,7 @@ func TestRenderTimestamp(t *testing.T) {
 
 	s := &MockScreen{}
 	u := NewUserScreen(SimpleID("foo"), s)
-	// Deterministic username color from a local source
-	u.setColorIdx(rand.New(rand.NewSource(1)).Int())
+	u.setColorIdx(82) // Color 88 in the default palette.
 
 	cfg := u.Config()
 	timefmt := "AA:BB"
