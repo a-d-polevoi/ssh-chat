@@ -738,21 +738,38 @@ func (h *Host) InitCommands(c *chat.Commands) {
 	}
 
 	forPubkeyUser := func(args []string, cmd func(ssh.PublicKey)) (errors []string) {
+		if len(args) == 0 {
+			return []string{"must specify a user or public key"}
+		}
 		invalidUsers := []string{}
 		invalidKeys := []string{}
 		noKeyUsers := []string{}
+		isKeyType := func(v string) bool {
+			return v == ssh.KeyAlgoRSA || v == ssh.KeyAlgoED25519 || v == ssh.KeyAlgoSKED25519 ||
+				v == ssh.KeyAlgoECDSA256 || v == ssh.KeyAlgoECDSA384 || v == ssh.KeyAlgoECDSA521 ||
+				v == ssh.KeyAlgoSKECDSA256 || strings.HasSuffix(v, "-cert-v01@openssh.com")
+		}
+		hasKeyData := func(i int) bool {
+			if i+1 == len(args) || isKeyType(args[i+1]) {
+				return false
+			}
+			// A key blob is too long to be a nickname. For malformed key
+			// pairs, preserve the original diagnostic unless a user matches.
+			next := args[i+1]
+			return sanitize.Name(next) != next || (!h.Members.In(args[i]) && !h.Members.In(next))
+		}
 		var keyType string
-		for _, v := range args {
+		for i, v := range args {
 			switch {
 			case keyType != "":
 				pk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(keyType + " " + v))
-				if err == nil {
+				if err == nil && pk.Type() == keyType {
 					cmd(pk)
 				} else {
 					invalidKeys = append(invalidKeys, keyType+" "+v)
 				}
 				keyType = ""
-			case strings.HasPrefix(v, "ssh-"):
+			case (isKeyType(v) || strings.HasPrefix(v, "ssh-")) && hasKeyData(i):
 				keyType = v
 			default:
 				user, ok := h.GetUser(v)
@@ -763,6 +780,8 @@ func (h *Host) InitCommands(c *chat.Commands) {
 					} else {
 						cmd(pk)
 					}
+				} else if isKeyType(v) {
+					invalidKeys = append(invalidKeys, v)
 				} else {
 					invalidUsers = append(invalidUsers, v)
 				}

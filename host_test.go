@@ -216,7 +216,7 @@ func TestHostAllowlistCommand(t *testing.T) {
 	}
 	clientKeyFP := sshd.Fingerprint(clientKey.PublicKey())
 	go func() {
-		disconnected <- sshd.ConnectShellWithKey(s.Addr().String(), "bar", clientKey, func(r io.Reader, w io.WriteCloser) error {
+		disconnected <- sshd.ConnectShellWithKey(s.Addr().String(), "ssh-ed25519", clientKey, func(r io.Reader, w io.WriteCloser) error {
 			close(clientReady)
 			if _, err := io.Copy(io.Discard, r); err != nil {
 				return err
@@ -289,14 +289,39 @@ func TestHostAllowlistCommand(t *testing.T) {
 		if host.auth.allowlist.Len() != 0 {
 			t.Error("allowlist not empty before adding anyone")
 		}
-		sendCmd("/allowlist add ssh-invalid blah ssh-rsa wrongAsWell invalid foo bar %s", testKey)
+		sendCmd("/allowlist add ssh-ed25519 nobody")
+		assertLineEq("invalid users: [nobody]")
+		if !host.auth.allowlist.In(clientKeyFP) {
+			t.Error("missing user consumed the preceding nickname")
+		}
+		sendCmd("/allowlist remove ssh-ed25519")
+		if host.auth.allowlist.In(clientKeyFP) {
+			t.Error("failed to remove user named after a key type")
+		}
+		sendCmd("/allowlist add ssh-invalid ssh-ed25519 foo ssh-rsa invalid/base64! invalid %s", testKey)
+		assertLineEq("users without a public key: [foo]")
+		assertLineEq("invalid users: [ssh-invalid invalid]")
+		assertLineEq("invalid keys: [ssh-rsa invalid/base64!]")
+		if !host.auth.allowlist.In(testKeyFP) || !host.auth.allowlist.In(clientKeyFP) {
+			t.Error("failed to add keys to allowlist")
+		}
+		sendCmd("/allowlist remove ssh-ed25519 %s", testKey)
+		if host.auth.allowlist.Len() != 0 {
+			t.Error("failed to remove user and explicit key")
+		}
+
+		sendCmd("/allowlist add ssh-invalid blah ssh-rsa wrongAsWell invalid foo ssh-ed25519 %s", testKey)
 		assertLineEq("users without a public key: [foo]")
 		assertLineEq("invalid users: [invalid]")
 		assertLineEq("invalid keys: [ssh-invalid blah ssh-rsa wrongAsWell]")
 		if !host.auth.allowlist.In(testKeyFP) || !host.auth.allowlist.In(clientKeyFP) {
-			t.Error("failed to add keys to allowlist")
+			t.Error("failed to add valid keys alongside malformed keys")
 		}
-		sendCmd("/allowlist remove invalid bar")
+		sendCmd("/allowlist remove")
+		assertLineEq("must specify a user or public key")
+		sendCmd("/allowlist add ssh-rsa")
+		assertLineEq("invalid keys: [ssh-rsa]")
+		sendCmd("/allowlist remove invalid ssh-ed25519")
 		assertLineEq("invalid users: [invalid]")
 		if host.auth.allowlist.In(clientKeyFP) {
 			t.Error("failed to remove key from allowlist")
@@ -334,10 +359,10 @@ func TestHostAllowlistCommand(t *testing.T) {
 		sendCmd("/allowlist reverify")
 		// The client's disconnect can race with the operator announcement.
 		kick, left := nextLine(), nextLine()
-		if strings.HasPrefix(kick, " * bar left.") {
+		if strings.HasPrefix(kick, " * ssh-ed25519 left.") {
 			kick, left = left, kick
 		}
-		if kick != " * Kicked during pubkey reverification: bar" || !strings.HasPrefix(left, " * bar left. (After ") {
+		if kick != " * Kicked during pubkey reverification: ssh-ed25519" || !strings.HasPrefix(left, " * ssh-ed25519 left. (After ") {
 			t.Errorf("expected a kick and a disconnect, got %q and %q", kick, left)
 		}
 		if err := <-disconnected; err != nil {
