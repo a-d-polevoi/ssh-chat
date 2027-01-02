@@ -273,7 +273,7 @@ func TestHostAllowlistCommand(t *testing.T) {
 
 		sendCmd("/allowlist")
 		assertLineEq("Err: must be op")
-		m.IsOp = true
+		m.SetOp(true)
 		sendCmd("/allowlist")
 		for _, expected := range [...]string{"Usage", "help", "on, off", "add, remove", "import", "reload", "reverify", "status"} {
 			if actual := nextLine(); !strings.HasPrefix(actual, expected) {
@@ -415,7 +415,7 @@ func TestHostKick(t *testing.T) {
 			if member == nil {
 				return errors.New("failed to load MemberByID")
 			}
-			member.IsOp = true
+			member.SetOp(true)
 
 			// Change nicks, make sure op sticks
 			w.Write([]byte("/nick quux\r\n"))
