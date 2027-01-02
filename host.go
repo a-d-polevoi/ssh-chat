@@ -802,7 +802,7 @@ func (h *Host) InitCommands(c *chat.Commands) {
 		cutoff := time.Now().Add(-since)
 		noKeyUsers := []string{}
 		forConnectedUsers(func(user *chat.Member, pk ssh.PublicKey) error {
-			if user.Joined().Before(cutoff) {
+			if !user.Joined().After(cutoff) {
 				if pk == nil {
 					noKeyUsers = append(noKeyUsers, user.Identifier.Name())
 				} else {
