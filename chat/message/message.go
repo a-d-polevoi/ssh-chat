@@ -152,6 +152,8 @@ func renderMarkdown(s string) string {
 				result += "**"
 			} else if c == '\x04' {
 				result += "__"
+			} else if c == '\x05' {
+				result += "~~"
 			} else {
 				result += string(c)
 			}
@@ -170,6 +172,8 @@ func renderMarkdown(s string) string {
 				result += "**"
 			} else if c == '\x04' {
 				result += "__"
+			} else if c == '\x05' {
+				result += "~~"
 			} else {
 				result += string(c)
 			}
@@ -182,6 +186,8 @@ func renderMarkdown(s string) string {
 				result += "**"
 			} else if c == '\x04' {
 				result += "__"
+			} else if c == '\x05' {
+				result += "~~"
 			} else if c == '*' || c == '_' || c == '~' || c == '\\' || c == '`' {
 				result += string(c)
 			} else {

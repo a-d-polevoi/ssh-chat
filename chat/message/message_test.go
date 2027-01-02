@@ -44,3 +44,15 @@ func TestRenderWithoutHighlight(t *testing.T) {
 		t.Errorf("unexpected plain message: %q", got)
 	}
 }
+
+func TestLiteralTildes(t *testing.T) {
+	for input, want := range map[string]string{
+		"\\~~":              "~~",
+		"`~~`":              "\x1b[48;5;22m~~\x1b[49m" + Reset,
+		"[x](https://a/~~)": "\x1b]8;;https://a/~~\x1b\\x\x1b]8;;\x1b\\",
+	} {
+		if got := renderMarkdown(input); got != want {
+			t.Errorf("renderMarkdown(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
